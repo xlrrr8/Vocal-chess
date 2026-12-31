@@ -18,6 +18,7 @@ TRANSCRIBE_DAILY_LIMIT = "80"
 # Set to "true" ONLY after explicit approval, secret setup, Supabase auth env vars, and KV/DO binding.
 PUBLIC_AI_ENABLED = "false"
 REQUIRE_AUTH_FOR_COACH = "true"
+ADMIN_ONLY_AI = "true"
 
 # Optional free-tier KV binding for cross-isolate rate-limit & daily budget persistence.
 # Without KV, functions enforce conservative per-isolate in-memory limits.

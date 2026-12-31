@@ -4,6 +4,7 @@
 
 import {
   DEFAULT_COACH_QUOTAS,
+  acquireAtomicSupabaseQuotaLease,
   acquireCoachQuotaLease,
   verifySupabaseUser,
 } from "./_authAndQuota";
@@ -42,15 +43,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
-  // 2. Verify Supabase JWT server-side (prevents guests & unverified accounts from draining quota).
+  // 2. Verify Supabase JWT & admin role server-side (prevents guests/non-admins from draining quota).
   const authRequired = String(context.env.REQUIRE_AUTH_FOR_COACH ?? "true").toLowerCase() !== "false";
   let userId = "unauthenticated-disabled-check";
+  let userToken: string | null = null;
   if (authRequired) {
     const auth = await verifySupabaseUser(context.request, context.env);
     if (!auth.ok) {
       return jsonResponse({ error: auth.error, code: auth.code, requestId }, auth.status, origin.originHeader, requestId);
     }
     userId = auth.user.id;
+    userToken = auth.user.accessToken;
   }
 
   // 3. Enforce body size cap BEFORE parsing JSON.
@@ -107,12 +110,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
-  // 4. Acquire atomic per-user, global, IP & concurrency lease AFTER validation.
+  // 4. Acquire globally atomic transactional quota & concurrency lease (Supabase RPC in production).
   const globalDaily = parseDailyLimit(context.env.COACH_DAILY_LIMIT, DEFAULT_COACH_QUOTAS.globalDaily);
-  const lease = await acquireCoachQuotaLease(context.env, userId, getClientIp(context.request), {
-    ...DEFAULT_COACH_QUOTAS,
-    globalDaily,
-  });
+  const quotaCfg = { ...DEFAULT_COACH_QUOTAS, globalDaily };
+  const lease =
+    authRequired && userToken
+      ? await acquireAtomicSupabaseQuotaLease(context.env, userToken, getClientIp(context.request), quotaCfg)
+      : await acquireCoachQuotaLease(context.env, userId, getClientIp(context.request), quotaCfg);
   if (!lease.allowed) {
     return jsonResponse(
       { error: lease.error, code: lease.code, retryAfter: lease.retryAfter, requestId },
@@ -231,6 +235,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       requestId
     );
   } finally {
-    lease.release();
+    await lease.release();
   }
 }

@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: GET /api/health
-import { DEFAULT_COACH_QUOTAS } from "./_authAndQuota";
+import { DEFAULT_COACH_QUOTAS, isAdminOnlyAiEnabled } from "./_authAndQuota";
 import {
   getDailyCount,
   handleOptions,
@@ -31,6 +31,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       configured,
       coachConfigured: configured,
       publicAiEnabled,
+      adminOnlyAi: isAdminOnlyAiEnabled(context.env),
+      atomicQuotaMode: "supabase-rpc",
       authRequired: String(context.env.REQUIRE_AUTH_FOR_COACH ?? "true").toLowerCase() !== "false",
       coachRemainingToday: configured ? Math.max(0, coachLimit - coachUsed) : 0,
       quotas: {

@@ -12,6 +12,7 @@ export interface PagesEnv {
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
   REQUIRE_AUTH_FOR_COACH?: string;
+  ADMIN_ONLY_AI?: string;
   USAGE_KV?: {
     get: (key: string) => Promise<string | null>;
     put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
