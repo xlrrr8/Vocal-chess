@@ -143,7 +143,7 @@ begin
 
   -- Step 5: Serialize global concurrency & counter checks inside transaction.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtext('vocal_chess_ai_global_quota')
+    pg_catalog.hashtext('vocal_chess_ai_global_quota')::bigint
   );
 
   -- Step 6: Purge expired concurrency leases and old expired buckets (bounded free-tier storage).
@@ -262,8 +262,8 @@ begin
   return pg_catalog.jsonb_build_object(
     'allowed', true,
     'leaseId', v_lease_id,
-    'remainingUserDaily', pg_catalog.greatest(0, v_policy.user_daily_limit - (v_ud + 1)),
-    'remainingGlobalDaily', pg_catalog.greatest(0, v_policy.global_daily_limit - (v_gd + 1))
+    'remainingUserDaily', greatest(0, v_policy.user_daily_limit - (v_ud + 1)),
+    'remainingGlobalDaily', greatest(0, v_policy.global_daily_limit - (v_gd + 1))
   );
 end $$;
 

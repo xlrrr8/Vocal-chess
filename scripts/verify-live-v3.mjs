@@ -25,7 +25,17 @@ function loadSupabaseEnv() {
 
 function record(results, name, ok, detail) {
   results.push({ name, ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name} — ${detail}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name} - ${detail}`);
+}
+
+function formatPgError(body, fallbackStatus) {
+  if (!body || typeof body !== "object") return `HTTP ${fallbackStatus}`;
+  const parts = [];
+  if (body.code) parts.push(`code=${body.code}`);
+  if (body.message) parts.push(`msg=${String(body.message).replace(/\s+/g, " ").slice(0, 140)}`);
+  if (body.details) parts.push(`details=${String(body.details).replace(/\s+/g, " ").slice(0, 100)}`);
+  if (body.hint) parts.push(`hint=${String(body.hint).replace(/\s+/g, " ").slice(0, 100)}`);
+  return parts.length ? parts.join(" | ") : `HTTP ${fallbackStatus}`;
 }
 
 async function signIn(url, pubKey, email, password) {
@@ -254,7 +264,8 @@ async function run() {
       });
       const l1 = await aLease1.json().catch(() => ({}));
       acquiredLeaseId = l1.leaseId || null;
-      record(results, "admin acquire lease #1", l1.allowed === true && Boolean(acquiredLeaseId), `code=${l1.code || "ok"}`);
+      const l1Detail = l1.allowed === true ? "ok" : formatPgError(l1, aLease1.status);
+      record(results, "admin acquire lease #1", l1.allowed === true && Boolean(acquiredLeaseId), l1Detail);
 
       if (acquiredLeaseId) {
         const aLeaseDup = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {

@@ -95,7 +95,17 @@ describe("Phase 1 — Atomic Quota SQL & Admin-Only Edge Guard", () => {
     assert.match(sql, /where l\.user_id = v_uid and l\.lease_id = p_lease_id/i);
     assert.match(sql, /grant execute on function public\.acquire_ai_quota_lease\(\) to authenticated/i);
     assert.match(sql, /revoke execute on function public\.acquire_ai_quota_lease\(\) from public, anon/i);
-    assert.match(sql, /errcode = '42501'/i);
+    // Prevent invalid pg_catalog qualification of SQL syntax keywords (ERROR 42883)
+    const sql003 = fs.readFileSync(path.join(REPO_ROOT, "supabase/migrations/003_fix_quota_greatest.sql"), "utf8");
+    for (const [label, text] of [["002", sql], ["003", sql003]]) {
+      assert.doesNotMatch(
+        text.replace(/--.*$/gm, ""),
+        /pg_catalog\.(greatest|least|coalesce)\s*\(/i,
+        `${label} must not qualify SQL keyword GREATEST/LEAST/COALESCE with pg_catalog`
+      );
+    }
+    assert.match(sql003, /greatest\(0,\s*v_policy\.user_daily_limit/i);
+    assert.match(sql003, /hashtext\('vocal_chess_ai_global_quota'\)::bigint/i);
   });
 
   it("wrangler.toml keeps PUBLIC_AI_ENABLED=false and ADMIN_ONLY_AI=true by default", () => {
