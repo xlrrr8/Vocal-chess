@@ -15,8 +15,9 @@ GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
 COACH_DAILY_LIMIT = "80"
 TRANSCRIBE_DAILY_LIMIT = "80"
 # Option A Public Demo Default: remote AI is DISABLED so zero Groq quota can be consumed.
-# Set to "true" ONLY after explicit approval, secret setup, and KV budget binding.
+# Set to "true" ONLY after explicit approval, secret setup, Supabase auth env vars, and KV/DO binding.
 PUBLIC_AI_ENABLED = "false"
+REQUIRE_AUTH_FOR_COACH = "true"
 
 # Optional free-tier KV binding for cross-isolate rate-limit & daily budget persistence.
 # Without KV, functions enforce conservative per-isolate in-memory limits.

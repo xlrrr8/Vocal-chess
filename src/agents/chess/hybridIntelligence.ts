@@ -20,19 +20,42 @@ export interface EnhancedResponse {
 
 const verifier = new ChessFactVerifier();
 
+/**
+ * Smart hybrid routing: simple deterministic commands (moves, controls, greetings,
+ * off-topic, rule lookups) stay 100% deterministic (0 tokens, 0 ms). Only complex
+ * conversational explanations qualify for optional grounded LLM narration.
+ */
+export const COMPLEX_CONVERSATIONAL_INTENTS = new Set<string>([
+  "coach",
+  "followup_why",
+  "what_if",
+  "king_safety",
+  "explain_mistakes_simple",
+  "practice_recommendation",
+  "previous_move",
+  "compare_moves",
+  "better_move",
+]);
+
+export function isComplexConversationalIntent(intentKind: string): boolean {
+  return COMPLEX_CONVERSATIONAL_INTENTS.has(intentKind);
+}
+
 export async function enhanceWithOptionalModel(params: {
   service: HybridModelService;
   baseResponse: AgentResponse;
   userInput: string;
   state: ChessStateSnapshot;
+  memoryFacts?: string[];
   verbosity?: "simple" | "normal" | "concise";
   signal?: AbortSignal;
 }): Promise<EnhancedResponse> {
-  const { service, baseResponse, userInput, state, verbosity = "normal", signal } = params;
+  const { service, baseResponse, userInput, state, memoryFacts = [], verbosity = "normal", signal } = params;
 
-  // Never call a remote model for offline mode, failed responses, or game-mutating intents.
+  // Never call a remote model for offline mode, simple deterministic intents, failed responses, or game-mutating intents.
   if (
     service.getMode() === "offline" ||
+    !isComplexConversationalIntent(baseResponse.intentKind) ||
     !baseResponse.ok ||
     baseResponse.mutatesState ||
     baseResponse.stale ||
@@ -56,7 +79,7 @@ export async function enhanceWithOptionalModel(params: {
     if (!allowedMoves.includes(h.san)) allowedMoves.push(h.san);
   }
 
-  const facts = buildMinimizedFacts(baseResponse.groundedFacts, 10, 900);
+  const facts = buildMinimizedFacts([...baseResponse.groundedFacts, ...memoryFacts.slice(0, 3)], 12, 950);
   const result = await service.generate({
     task: "explain",
     systemPrompt: "Explain ONLY the provided verified chess facts in 1-3 concise plain sentences.",

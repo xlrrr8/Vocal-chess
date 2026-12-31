@@ -113,6 +113,12 @@
   - Replaced repeated `COACH_HELP` walls with varied, concise, position-aware fallbacks keyed to the turn and last move.
   - Documented authenticated per-user + global free-quota Groq blueprint in `docs/AUTHENTICATED_GROQ_QUOTA_DESIGN.md` (`PUBLIC_AI_ENABLED` stays `"false"`).
   - Added `tests/v3-conversational.cjs` (`5` regression tests).
+- **Hybrid Agentic Intelligence & Authenticated Quota Security (`vocal-chess-v3`):**
+  - Implemented reusable `functions/api/_authAndQuota.ts`: server-side Supabase JWT verification (`/auth/v1/user` + `email_confirmed_at` check), kill switch (`PUBLIC_AI_ENABLED` defaults `"false"`), synchronous in-isolate atomic concurrency locks (`maxGlobalInFlight = 2`, `maxUserInFlight = 1`, guaranteed `release()` in `finally`), dual quotas (`5/hr` & `10/day` per user, `80/day` global, `3 RPM` per IP), and `maxOutputTokens = 220`.
+  - Upgraded `functions/api/coach.ts`, `functions/api/health.ts`, `wrangler.toml`, and `src/agents/core/providers.ts` (sends `Authorization: Bearer <token>`, blocks guest calls cleanly).
+  - Smart hybrid routing (`isComplexConversationalIntent` in `hybridIntelligence.ts`) keeps simple commands deterministic (`0` tokens) and feeds minimized account AI memory into complex grounded explanations.
+  - Added **Developer Mode** toggle (OFF by default, hides raw NLP parser debug box), accurate local vs. cloud sync status labels, and meaningful AI availability badges (`Offline · Deterministic`, `Sign in for Online AI`, `Online AI Disabled (Safe)`, `Hybrid · Verified`, `Offline Fallback`).
+  - Added `tests/v3-hybrid-security.cjs` (`6` security/quota/concurrency/routing/UI tests).
 
 ---
 

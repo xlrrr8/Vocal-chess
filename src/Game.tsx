@@ -10,7 +10,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 import PromotionDialog from "./components/PromotionDialog";
 import type { PromotionPiece } from "./components/PromotionDialog";
 import { useAuth } from "./platform/auth/AuthContext";
-import { recordAccountMemory } from "./platform/memory/accountMemory";
+import { loadAccountMemory, recordAccountMemory, summarizeMemoryForAgent } from "./platform/memory/accountMemory";
 import { recordTelemetryEvent } from "./platform/admin/telemetry";
 import LearningPracticePanel from "./components/LearningPracticePanel";
 import {
@@ -152,7 +152,22 @@ interface GameProps {
 
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
-  const { isAuthenticated, user, syncLearning, syncMemory } = useAuth();
+  const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("vocal-chess.developer-mode") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleDeveloperMode = (enabled: boolean) => {
+    setDeveloperMode(enabled);
+    try {
+      window.localStorage.setItem("vocal-chess.developer-mode", String(enabled));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
   const handsFreeMode = mode === "physically-disabled";
   const beginnerMode = mode === "beginner";
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
@@ -236,7 +251,10 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     matchesAgentQuery,
     askAgent,
     clearAgentMemory,
-  } = useChessAgents(getEngine);
+  } = useChessAgents(getEngine, {
+    getAccessToken: () => (session?.mode === "supabase" ? session.accessToken : undefined),
+    getMemoryFacts: () => (isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 3) : []),
+  });
 
   const buildAgentSnapshot = (): ChessStateSnapshot => ({
     fen: gameRef.current.fen(),
@@ -1453,7 +1471,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 <p className="assistance-output" role="status">{assistanceText || "Try saying: What is on E four?"}</p>
               </section>
             )}
-            {pipelineResult && (
+            {developerMode && pipelineResult && (
               <div className="pipeline-panel">
                 <div className="pipeline-step"><span className="label">Raw:</span> "{pipelineResult.rawTranscript}"</div>
                 <div className="pipeline-step"><span className="label">Norm:</span> "{pipelineResult.normalizedCommand}"</div>
@@ -1554,6 +1572,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               intelligenceMode={intelligenceMode}
               providerStatus={providerStatus}
               isAgentBusy={isAgentBusy}
+              syncStatusLabel={
+                !isAuthenticated
+                  ? "Local browser storage (Sign in for cloud sync)"
+                  : authBackend === "supabase"
+                    ? syncNotice || "Cloud Sync · Supabase"
+                    : "Local Account Storage"
+              }
+              developerMode={developerMode}
+              onToggleDeveloperMode={toggleDeveloperMode}
               onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
               onCancelAgent={cancelAgent}
               onToggleEnabled={(enabled) => {
