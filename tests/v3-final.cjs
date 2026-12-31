@@ -108,10 +108,15 @@ describe("Phase 1 — Atomic Quota SQL & Admin-Only Edge Guard", () => {
     assert.match(sql003, /hashtext\('vocal_chess_ai_global_quota'\)::bigint/i);
   });
 
-  it("wrangler.toml keeps PUBLIC_AI_ENABLED=false and ADMIN_ONLY_AI=true by default", () => {
+  it("wrangler.toml locks Production PUBLIC_AI_ENABLED=false and keeps Preview ADMIN_ONLY_AI=true", () => {
     const toml = fs.readFileSync(path.join(REPO_ROOT, "wrangler.toml"), "utf8");
-    assert.match(toml, /PUBLIC_AI_ENABLED\s*=\s*"false"/);
-    assert.match(toml, /ADMIN_ONLY_AI\s*=\s*"true"/);
+    const prodSection = toml.slice(toml.indexOf("[env.production.vars]"), toml.indexOf("[env.preview.vars]"));
+    const previewSection = toml.slice(toml.indexOf("[env.preview.vars]"));
+    assert.match(toml, /\[vars\][\s\S]*PUBLIC_AI_ENABLED\s*=\s*"false"/);
+    assert.match(prodSection, /PUBLIC_AI_ENABLED\s*=\s*"false"/);
+    assert.match(prodSection, /ADMIN_ONLY_AI\s*=\s*"true"/);
+    assert.match(previewSection, /ADMIN_ONLY_AI\s*=\s*"true"/);
+    assert.match(previewSection, /REQUIRE_AUTH_FOR_COACH\s*=\s*"true"/);
   });
 
   it("rejects verified non-admin user with 403 ADMIN_REQUIRED when ADMIN_ONLY_AI is enabled", async () => {

@@ -1,27 +1,43 @@
-# Vocal Chess 2.0 — Cloudflare Pages + Functions (Free Tier, $0)
-# Deploy ONLY after explicit approval and secret setup:
-#   npx wrangler pages secret put GROQ_API_KEY
-#
-# Never place API keys, tokens, or secrets in this file.
+# Vocal Chess 3.0 — Cloudflare Pages + Functions (Free Tier, ₹0)
+# SECURITY:
+#   - NEVER place API keys, tokens, or secrets in this file.
+#   - `wrangler pages secret put` targets PRODUCTION, NOT Preview!
+#   - Add GROQ_API_KEY, SUPABASE_URL, and SUPABASE_PUBLISHABLE_KEY strictly via:
+#     Cloudflare Dashboard -> Workers & Pages -> vocal-chess -> Settings
+#     -> Variables and Secrets -> PREVIEW tab only.
 
 name = "vocal-chess"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-30"
 
 [vars]
-# Non-secret configuration only. Set ALLOWED_ORIGINS in dashboard for custom domains.
+# Safe default: Production stays strictly offline-first with ZERO Groq quota risk.
 GROQ_CHAT_MODEL = "openai/gpt-oss-20b"
 GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
 COACH_DAILY_LIMIT = "80"
 TRANSCRIBE_DAILY_LIMIT = "80"
-# Option A Public Demo Default: remote AI is DISABLED so zero Groq quota can be consumed.
-# Set to "true" ONLY after explicit approval, secret setup, Supabase auth env vars, and KV/DO binding.
 PUBLIC_AI_ENABLED = "false"
 REQUIRE_AUTH_FOR_COACH = "true"
 ADMIN_ONLY_AI = "true"
 
-# Optional free-tier KV binding for cross-isolate rate-limit & daily budget persistence.
-# Without KV, functions enforce conservative per-isolate in-memory limits.
-# [[kv_namespaces]]
-# binding = "USAGE_KV"
-# id = "YOUR_KV_NAMESPACE_ID"
+[env.production.vars]
+# Explicitly lock Production V2 (main) offline-first.
+GROQ_CHAT_MODEL = "openai/gpt-oss-20b"
+GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+COACH_DAILY_LIMIT = "80"
+TRANSCRIBE_DAILY_LIMIT = "80"
+PUBLIC_AI_ENABLED = "false"
+REQUIRE_AUTH_FOR_COACH = "true"
+ADMIN_ONLY_AI = "true"
+
+[env.preview.vars]
+# Controlled Admin-Only V3 Preview activation (requires Preview-only secrets in Dashboard).
+# Still gated server-side by Supabase JWT + email_confirmed_at + user_roles.role='admin'
+# + locked public.ai_quota_policy (5/hr, 10/day user, 80/day global, 220 max output tokens).
+GROQ_CHAT_MODEL = "openai/gpt-oss-20b"
+GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+COACH_DAILY_LIMIT = "80"
+TRANSCRIBE_DAILY_LIMIT = "80"
+PUBLIC_AI_ENABLED = "true"
+REQUIRE_AUTH_FOR_COACH = "true"
+ADMIN_ONLY_AI = "true"
