@@ -100,6 +100,12 @@
 - **Phase 4, 5 & 7 — Auth, Dashboard, AI Memory & Admin UI:** Added `ProtectedRoute.tsx`, `AuthPage.tsx` (login/register/recover/Google OAuth/guest), `DashboardPage.tsx` (real stats, continue game, openings/weaknesses, roadmap, AI memory, guest migration banner, profile settings), and `AdminPage.tsx` (anonymized user table, role management, service health, telemetry log). Wired account AI memory & telemetry into `Game.tsx` and routes into `App.tsx`.
 - **Phase 6 — Safe Installable PWA:** Added `public/manifest.webmanifest`, `public/sw.js` (strictly excludes `/api/`, `/auth/`, `/rest/`, and `Authorization` requests from caching), manifest/theme links in `index.html`, SW registration in `src/main.tsx`, and `no-cache` headers for `/sw.js` in `public/_headers`.
 - **Phase 8 — Tests:** Added `tests/v3-platform.cjs` (`8/8` passing) and expanded `e2e/vocal-chess.spec.ts` (`7` Chromium tests). Total Node tests: **89/89 passing**.
+- **Live Supabase Integration & Hardened Migration (`626047d` + SQL Audit Fixes):**
+  - Connected `https://tvbzrugvtsiacvgivbal.supabase.co` via modern `sb_publishable_` key in gitignored `.env` (`GROQ_API_KEY` untouched). Blocked both legacy `service_role` JWTs and modern `sb_secret_` keys in `supabaseRestClient.ts`.
+  - Deployed separate **V3 Preview** at **https://vocal-chess-v3.vocal-chess.pages.dev** (`PUBLIC_AI_ENABLED = "false"`, zero Groq secrets; `main` V2 production untouched).
+  - Hardened `supabase/migrations/001_vocal_chess_v3.sql` (`376` lines, executed cleanly in Supabase SQL Editor): blocked cross-user UUID probing in `is_admin()`, revoked `PUBLIC` execute on trigger functions, hardened `handle_new_user()` `btrim()` fallback, added cross-user `game_id` ownership check on `mistakes_weaknesses`, split `practice_exercises` `SELECT` into `anon` vs. `authenticated` policies (never calling `is_admin()` for `anon`), tagged client-submitted `audit_events` as untrusted `client_telemetry`, and added explicit `GRANT`/`REVOKE` API grants.
+  - **Live Supabase verification (PASS):** `practice_exercises` returns seeded `fools-mate-01` (`200`) to `anon`; `POST` denied (`401 42501`); all **10/10** private tables deny `anon` (`401 42501`); `RPC is_admin` denies `anon` (`401 42501`).
+  - **Pending manual user checks (real confirmed email accounts):** Full signup → email confirmation link → login → auto-trigger row inspection → cloud CRUD/sync across two browsers → two-account cross-user RLS isolation → admin promotion SQL → non-admin role-escalation block check.
 
 ---
 

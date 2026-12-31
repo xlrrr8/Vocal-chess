@@ -32,10 +32,12 @@ create table if not exists public.user_roles (
 
 create or replace function public.is_admin(check_user_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.user_roles
-    where user_id = check_user_id and role = 'admin'
-  );
+  -- Only allow checking the calling user's own admin status (prevents cross-user UUID probing).
+  select check_user_id is not distinct from auth.uid()
+    and exists (
+      select 1 from public.user_roles
+      where user_id = auth.uid() and role = 'admin'
+    );
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -181,11 +183,15 @@ create table if not exists public.ai_learning_memory (
 create index if not exists idx_ai_memory_user on public.ai_learning_memory (user_id, updated_at desc);
 
 -- ---------------------------------------------------------------------------
--- 7. Anonymized Audit & Service Health Events (Admin Console)
+-- 7. Client Telemetry & Server Audit Events (Admin Console)
+-- SECURITY: Client-submitted rows (source = 'client_telemetry') are UNTRUSTED
+-- operational telemetry, NOT authoritative security audit records. Only
+-- trusted server code / triggers / service_role may write 'server_audit'.
 -- ---------------------------------------------------------------------------
 create table if not exists public.audit_events (
   id uuid primary key default gen_random_uuid(),
   actor_id uuid references auth.users(id) on delete set null,
+  source text not null default 'client_telemetry' check (source in ('client_telemetry', 'server_audit')),
   event_type text not null check (char_length(event_type) <= 60),
   severity text not null default 'info' check (severity in ('info', 'warn', 'error')),
   summary text not null check (char_length(summary) <= 240),
@@ -211,7 +217,14 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into public.user_roles (user_id, role) values (new.id, 'user') on conflict do nothing;
   insert into public.profiles (id, display_name)
-    values (new.id, coalesce(nullif(left(new.raw_user_meta_data->>'display_name', 80), ''), split_part(coalesce(new.email, 'Player'), '@', 1)))
+    values (
+      new.id,
+      coalesce(
+        nullif(left(btrim(new.raw_user_meta_data->>'display_name'), 80), ''),
+        nullif(left(btrim(split_part(coalesce(new.email, ''), '@', 1)), 80), ''),
+        'Player'
+      )
+    )
     on conflict do nothing;
   insert into public.user_preferences (user_id) values (new.id) on conflict do nothing;
   insert into public.player_statistics (user_id) values (new.id) on conflict do nothing;
@@ -242,49 +255,66 @@ alter table public.audit_events enable row level security;
 -- user_roles: users read own role; only admins manage roles
 drop policy if exists "roles_select_own_or_admin" on public.user_roles;
 create policy "roles_select_own_or_admin" on public.user_roles
-  for select using (auth.uid() = user_id or public.is_admin(auth.uid()));
+  for select to authenticated using (auth.uid() = user_id or public.is_admin(auth.uid()));
 drop policy if exists "roles_admin_manage" on public.user_roles;
 create policy "roles_admin_manage" on public.user_roles
-  for all using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+  for all to authenticated using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
 
 -- profiles
 drop policy if exists "profiles_select_own_or_admin" on public.profiles;
 create policy "profiles_select_own_or_admin" on public.profiles
-  for select using (auth.uid() = id or public.is_admin(auth.uid()));
+  for select to authenticated using (auth.uid() = id or public.is_admin(auth.uid()));
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
-  for update using (auth.uid() = id) with check (auth.uid() = id);
+  for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
 -- owner-only tables
 do $$ declare tbl text;
 begin
   foreach tbl in array array[
     'user_preferences','games','player_statistics','learning_profiles',
-    'mistakes_weaknesses','practice_completions','ai_learning_memory'
+    'practice_completions','ai_learning_memory'
   ] loop
     execute format('drop policy if exists "%s_owner_all" on public.%I', tbl, tbl);
     execute format(
-      'create policy "%s_owner_all" on public.%I for all using (auth.uid() = user_id) with check (auth.uid() = user_id)',
+      'create policy "%s_owner_all" on public.%I for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id)',
       tbl, tbl
     );
   end loop;
 end $$;
 
--- practice_exercises: public catalog readable by authenticated & anon; admins/coaches write
+-- mistakes_weaknesses: owner-only AND referenced game_id (if set) must also belong to caller
+drop policy if exists "mistakes_weaknesses_owner_all" on public.mistakes_weaknesses;
+create policy "mistakes_weaknesses_owner_all" on public.mistakes_weaknesses
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and (
+      game_id is null
+      or exists (select 1 from public.games g where g.id = game_id and g.user_id = auth.uid())
+    )
+  );
+
+-- practice_exercises: separate anon policy (NEVER calls is_admin!) vs authenticated policy
 drop policy if exists "exercises_read_public" on public.practice_exercises;
-create policy "exercises_read_public" on public.practice_exercises
-  for select using (is_public = true or auth.uid() = created_by or public.is_admin(auth.uid()));
+drop policy if exists "exercises_read_public_anon" on public.practice_exercises;
+create policy "exercises_read_public_anon" on public.practice_exercises
+  for select to anon using (is_public = true);
+drop policy if exists "exercises_read_authenticated" on public.practice_exercises;
+create policy "exercises_read_authenticated" on public.practice_exercises
+  for select to authenticated using (is_public = true or auth.uid() = created_by or public.is_admin(auth.uid()));
 drop policy if exists "exercises_admin_write" on public.practice_exercises;
 create policy "exercises_admin_write" on public.practice_exercises
-  for all using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+  for all to authenticated using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
 
--- audit_events: admins read; authenticated users can insert minimal own events
+-- audit_events: admins read; clients may ONLY insert untrusted client_telemetry rows for themselves
 drop policy if exists "audit_admin_read" on public.audit_events;
 create policy "audit_admin_read" on public.audit_events
-  for select using (public.is_admin(auth.uid()));
+  for select to authenticated using (public.is_admin(auth.uid()));
 drop policy if exists "audit_insert_self" on public.audit_events;
 create policy "audit_insert_self" on public.audit_events
-  for insert with check (auth.uid() = actor_id);
+  for insert to authenticated with check (auth.uid() = actor_id and source = 'client_telemetry');
 
 -- ---------------------------------------------------------------------------
 -- 10. Explicit API Grants (Least-Privilege — Modern Supabase Best Practice)
@@ -304,6 +334,7 @@ revoke all on public.ai_learning_memory from anon;
 revoke all on public.audit_events from anon;
 
 -- Anonymous users may only read the public practice catalog.
+revoke all on public.practice_exercises from anon;
 grant select on public.practice_exercises to anon, authenticated;
 
 -- Authenticated users get only the minimum table privileges (further scoped by RLS).
@@ -319,9 +350,12 @@ grant select, insert, update, delete on public.ai_learning_memory to authenticat
 grant select, insert on public.audit_events to authenticated;
 grant insert, update, delete on public.practice_exercises to authenticated;
 
--- Helper function execution grants (never grant SECURITY DEFINER broadly to anon).
+-- Helper & trigger function execution grants (never expose SECURITY DEFINER broadly).
+revoke execute on function public.is_admin(uuid) from public;
 revoke execute on function public.is_admin(uuid) from anon;
 grant execute on function public.is_admin(uuid) to authenticated;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.set_updated_at() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 11. Seed Public Starter Practice Exercise (Idempotent)
