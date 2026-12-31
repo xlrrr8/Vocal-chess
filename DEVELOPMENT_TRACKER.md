@@ -106,6 +106,13 @@
   - Hardened `supabase/migrations/001_vocal_chess_v3.sql` (`376` lines, executed cleanly in Supabase SQL Editor): blocked cross-user UUID probing in `is_admin()`, revoked `PUBLIC` execute on trigger functions, hardened `handle_new_user()` `btrim()` fallback, added cross-user `game_id` ownership check on `mistakes_weaknesses`, split `practice_exercises` `SELECT` into `anon` vs. `authenticated` policies (never calling `is_admin()` for `anon`), tagged client-submitted `audit_events` as untrusted `client_telemetry`, and added explicit `GRANT`/`REVOKE` API grants.
   - **Live Supabase verification (PASS):** `practice_exercises` returns seeded `fools-mate-01` (`200`) to `anon`; `POST` denied (`401 42501`); all **10/10** private tables deny `anon` (`401 42501`); `RPC is_admin` denies `anon` (`401 42501`).
   - **Pending manual user checks (real confirmed email accounts):** Full signup → email confirmation link → login → auto-trigger row inspection → cloud CRUD/sync across two browsers → two-account cross-user RLS isolation → admin promotion SQL → non-admin role-escalation block check.
+- **Conversational AI Reliability & Depth Upgrade (`vocal-chess-v3`):**
+  - Separated wake words/greetings (`"hey Google"`, `"OK Google"`, `"hey Siri"`, `"hello"`, `"thanks"`) and off-topic chatter (`weather`, `timer`, `joke`, etc.) from chess move parsing — zero false illegal-move buzzers or raw NLP error dumps.
+  - Added incomplete/natural phrasing support (`"explain last"`, `"explain previous"`, `"last move"`, `"what next"`, `"any danger"`, `"am i safe"`).
+  - Deepened `explain_move_facts` (development, diagonal opening, center space, material delta, game phase, defended/undefended status) and added bounded `analysis-agent` collaboration inside `previous_move` for richer Stockfish-grounded context.
+  - Replaced repeated `COACH_HELP` walls with varied, concise, position-aware fallbacks keyed to the turn and last move.
+  - Documented authenticated per-user + global free-quota Groq blueprint in `docs/AUTHENTICATED_GROQ_QUOTA_DESIGN.md` (`PUBLIC_AI_ENABLED` stays `"false"`).
+  - Added `tests/v3-conversational.cjs` (`5` regression tests).
 
 ---
 

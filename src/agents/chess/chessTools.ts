@@ -393,8 +393,27 @@ export function createChessTools(getEngine: () => EngineProvider | null): ChessT
             simpleParts.push(`Be careful — that ${piece} is not protected.`);
           }
           if (["d4", "e4", "d5", "e5"].includes(applied.to)) {
-            facts.push("It contests the center of the board.");
+            facts.push("It contests the center of the board and gives neighboring pieces more space.");
             simpleParts.push("It helps control the middle of the board.");
+          }
+          if ((applied.piece === "n" || applied.piece === "b") && applied.from[1] === (applied.color === "w" ? "1" : "8")) {
+            facts.push(`It develops the ${piece} off the back rank toward active squares.`);
+            simpleParts.push(`It brings your ${piece} into the game.`);
+          }
+          if (applied.piece === "p" && (applied.to === "e4" || applied.to === "d4" || applied.to === "e5" || applied.to === "d5")) {
+            facts.push("Moving this central pawn also opens diagonals for your bishop and queen.");
+          }
+          const matCp = getMaterialDeltaCp(after);
+          const phase = getPhase(after);
+          if (matCp === 0) {
+            facts.push(`We are in the ${phase} with equal material.`);
+          } else {
+            facts.push(
+              `In this ${phase}, ${matCp > 0 ? "White" : "Black"} is ahead by ${(Math.abs(matCp) / 100).toFixed(1)} pawns of material.`
+            );
+          }
+          if (attacked && defended) {
+            facts.push(`The ${piece} on ${applied.to} is attacked, but currently defended.`);
           }
         }
 

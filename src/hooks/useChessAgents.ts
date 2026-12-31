@@ -24,6 +24,8 @@ const AGENT_QUERY_INTENTS = new Set<ChessIntent["kind"]>([
   "followup_repeat",
   "followup_simpler",
   "position_summary",
+  "greeting",
+  "off_topic",
 ]);
 
 export interface AgentAskResult extends AgentResponse {

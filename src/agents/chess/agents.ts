@@ -320,6 +320,8 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
     "followup_why",
     "followup_repeat",
     "followup_simpler",
+    "greeting",
+    "off_topic",
     "unknown",
   ],
   canHandle: (intent) =>
@@ -334,6 +336,8 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
     intent.kind === "followup_why" ||
     intent.kind === "followup_repeat" ||
     intent.kind === "followup_simpler" ||
+    intent.kind === "greeting" ||
+    intent.kind === "off_topic" ||
     intent.kind === "unknown",
   async run(request: AgentRequest<ChessStateSnapshot, ChessIntent>) {
     const { intent, state, callTool, memorySnapshot } = request;
@@ -592,6 +596,27 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       });
     }
 
+    if (intent.kind === "greeting") {
+      const turnSide = state.fen.split(" ")[1] === "b" ? "Black" : "White";
+      const msg = state.history.length
+        ? `Hello! It's ${turnSide}'s turn. Say a move, ask "explain last", or ask if there are any threats.`
+        : `Hi there! Ready when you are — it's ${turnSide} to move, or ask me for an opening hint.`;
+      return ok(this.id, intent.kind, msg, [msg], {
+        simpleText: msg,
+        spokenText: msg,
+        topic: "greeting",
+      });
+    }
+
+    if (intent.kind === "off_topic") {
+      const msg = "That sounded unrelated to the board, so I didn't touch your game. Whenever you're ready, say a chess move or ask about the position.";
+      return ok(this.id, intent.kind, msg, [msg], {
+        simpleText: msg,
+        spokenText: msg,
+        topic: "off_topic",
+      });
+    }
+
     if (intent.kind === "previous_move") {
       const found = findTargetMove(state.history, state.playerColor, intent.target);
       if (!found) {
@@ -599,8 +624,8 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
           this.id,
           intent.kind,
           intent.target === "player_last"
-            ? "You haven't made a move yet."
-            : "No moves have been played yet.",
+            ? "You haven't made a move yet. Play your opening move and I'll break it down for you."
+            : "No moves have been played yet — make a move first and I'll explain it.",
           []
         );
       }
@@ -612,8 +637,30 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       if (!res.ok || !res.data) {
         return ok(this.id, intent.kind, "Could not analyze that move.", []);
       }
-      return ok(this.id, intent.kind, res.data.explanation, res.groundedFacts, {
+
+      // Enrich with live threat scan & engine context via bounded collaboration.
+      const facts = [...res.groundedFacts];
+      let depthNote = "";
+      const threatCollab = await request.collaborate("analysis-agent", { kind: "analysis_threats" });
+      if (threatCollab.ok && threatCollab.groundedFacts.length > 0) {
+        const topThreat = threatCollab.groundedFacts[0];
+        if (!/no confirmed hanging/i.test(topThreat)) {
+          facts.push(topThreat);
+          depthNote += ` ${topThreat}`;
+        }
+      }
+      const evalCollab = await request.collaborate("analysis-agent", { kind: "analysis_eval" });
+      if (evalCollab.ok && evalCollab.groundedFacts.length > 0) {
+        const evalLine = evalCollab.groundedFacts[0];
+        if (/eval|cp|mate|advantage|equal/i.test(evalLine)) {
+          facts.push(evalLine);
+          depthNote += ` ${evalLine}`;
+        }
+      }
+      const nextFollow = " You can also ask \"why?\", \"explain it more simply\", or \"is there a better move?\".";
+      return ok(this.id, intent.kind, `${res.data.explanation}${depthNote}${nextFollow}`, facts, {
         simpleText: res.data.simpleExplanation,
+        spokenText: `${res.data.explanation}${depthNote}`,
         topic: "previous_move",
         entity: found.move.san,
         data: found.move,
@@ -671,9 +718,26 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       });
     }
 
-    // unknown
-    const fallback = `I can help with chess rules, threats, piece status (e.g. "what about my knight?"), evaluations, better moves, and follow-ups like "why?" or "explain it more simply". ${COACH_HELP}`;
-    return ok(this.id, intent.kind, fallback, [], { simpleText: fallback, ok: false, error: "UNKNOWN_INTENT" });
+    // unknown — vary concise context-aware responses instead of repeating COACH_HELP
+    const lastMove = state.history[state.history.length - 1]?.san;
+    const prompts = lastMove
+      ? [
+          `I didn't quite catch that chess question. Would you like me to explain ${lastMove}, check for threats, or suggest a better move?`,
+          `Not sure I understood that one. Try asking "explain last", "what about my knight?", or "any threats?"`,
+          `I missed that. You can ask about your previous move (${lastMove}), king safety, or say "give me a hint".`,
+        ]
+      : [
+          `I didn't quite catch that. Try asking for an opening tip, a hint, or say your first move like "e4".`,
+          `Not sure I caught that question. You can ask "chess rules", "opening tips", or "give me a hint".`,
+          `I missed that one — say a move or ask about the starting position whenever you're ready.`,
+        ];
+    const fallback = prompts[memorySnapshot.turns.length % prompts.length];
+    return ok(this.id, intent.kind, fallback, [], {
+      simpleText: fallback,
+      spokenText: fallback,
+      ok: false,
+      error: "UNKNOWN_INTENT",
+    });
   },
 };
 

@@ -575,7 +575,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
 
     let answer: string;
     if (!command) {
-      answer = "I can help with supported chess topics and the current board. " + COACH_HELP;
+      const lastSan = game.history().slice(-1)[0];
+      const turnColor = game.turn() === "w" ? "White" : "Black";
+      const softPrompts = lastSan
+        ? [
+            `I didn't quite catch that. Would you like me to explain ${lastSan}, check for threats, or suggest a move?`,
+            `Not sure I understood that one. Try asking "explain last", "what about my knight?", or "any threats?"`,
+          ]
+        : [
+            `I didn't catch that chess question. It's ${turnColor} to move — try asking for a hint or opening tip.`,
+            `Not sure about that one. Ask "chess rules", "opening tips", or say your first move like "e4".`,
+          ];
+      answer = softPrompts[coachMessages.length % softPrompts.length];
     } else if (command.kind === "hint") {
       if (!hintsEnabled) answer = "Suggested moves are off. Enable hints first.";
       else if (game.isGameOver()) answer = "The game is over. Start a new game to get a move hint.";
@@ -609,6 +620,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     try {
       const game = gameRef.current;
       if (handleControl(transcript)) return;
+
+      // Separate conversational greetings/wake words/off-topic speech from chess move parsing
+      // so background chatter like "hey Google" never triggers illegal-move errors or buzzers.
+      if (
+        /^(?:hey google|ok google|okay google|hey siri|hi siri|alexa|hey alexa|cortana|hello|hi|hey|good (?:morning|afternoon|evening)|thanks|thank you)\b/i.test(
+          transcript.trim()
+        ) &&
+        !/\b(?:pawn|knight|horse|bishop|rook|queen|king|castle|[a-h][1-8])\b/i.test(transcript)
+      ) {
+        askCoach(transcript, true);
+        return;
+      }
       if (matchesAgentQuery(transcript, buildAgentSnapshot())) {
         askCoach(transcript, true);
         return;
@@ -742,9 +765,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         // Alternative-only or conflicting interpretations require consent.
         requestClarification(primary, choices);
       } else {
-        setPipelineResult(primary);
-        playIllegalMoveSound();
-        speak("Please repeat.");
+        // Gentle, non-repetitive recovery — do not buzz harshly on unclear speech.
+        const looksLikeMoveAttempt =
+          /\b(?:pawn|knight|horse|bishop|rook|queen|king|castle|takes|capture|[a-h][1-8])\b/i.test(
+            transcript
+          );
+        if (looksLikeMoveAttempt) {
+          setPipelineResult(primary);
+          playIllegalMoveSound();
+          sayAssistance("I couldn't match a legal move from that. Try saying the piece and square, like knight to f3.");
+        } else {
+          sayAssistance("Didn't catch a chess command there. Say a move or ask \"explain last\" when ready.");
+        }
       }
     } catch (error) {
       console.error("Voice command error:", error);

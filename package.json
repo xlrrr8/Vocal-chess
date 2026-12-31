@@ -23,10 +23,11 @@
     "test:milestone4": "node tests/milestone4.cjs",
     "test:edge": "node tests/milestone5-edge.cjs",
     "test:v3": "node tests/v3-platform.cjs",
+    "test:conv": "node tests/v3-conversational.cjs",
     "test:supabase": "node tests/v3-supabase-live.cjs",
     "test:integration": "node tests/integration.cjs",
     "test:e2e": "playwright test",
-    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:integration"
+    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:conv && npm run test:integration"
   },
   "dependencies": {
     "chess.js": "^1.0.0",
