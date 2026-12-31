@@ -138,6 +138,25 @@ async function run() {
     });
     record(results, "non-admin summary denied", bSumRes.status === 403 || bSumRes.status === 401, `HTTP ${bSumRes.status}`);
 
+    // 4b. Non-admin self privilege escalation prevented (PATCH user_roles -> admin)
+    const escRes = await fetch(`${url}/rest/v1/user_roles?user_id=eq.${encodeURIComponent(b.userId)}`, {
+      method: "PATCH",
+      headers: { ...hdrB, Prefer: "return=representation" },
+      body: JSON.stringify({ role: "admin" }),
+    });
+    const escRows = await escRes.json().catch(() => []);
+    const bRoleCheck = await fetch(`${url}/rest/v1/user_roles?user_id=eq.${encodeURIComponent(b.userId)}&select=role`, {
+      headers: hdrB,
+    });
+    const bRoleRows = await bRoleCheck.json().catch(() => []);
+    const stillNotAdmin = Array.isArray(bRoleRows) && bRoleRows[0]?.role !== "admin";
+    record(
+      results,
+      "non-admin self privilege escalation blocked",
+      stillNotAdmin && (escRes.status === 403 || escRes.status === 401 || (Array.isArray(escRows) && escRows.length === 0)),
+      `HTTP ${escRes.status} role=${bRoleRows[0]?.role || "unknown"}`
+    );
+
     // 5. Two-account cloud sync isolation (ai_learning_memory)
     const marker = `isolation-probe-${Date.now()}`;
     const insRes = await fetch(`${url}/rest/v1/ai_learning_memory`, {
@@ -167,7 +186,44 @@ async function run() {
       });
     }
 
-    // 6. Admin lease acquire -> summary -> concurrency lock -> release (User A must be promoted admin)
+    // 5b. Cloud learning_profiles persistence round-trip & cross-account isolation
+    const origLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
+      headers: hdrA,
+    });
+    const origLpRows = await origLpRes.json().catch(() => []);
+    const origVerbosity = origLpRows[0]?.verbosity || "normal";
+    const probeVerbosity = origVerbosity === "concise" ? "simple" : "concise";
+
+    const updLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
+      method: "PATCH",
+      headers: { ...hdrA, Prefer: "return=representation" },
+      body: JSON.stringify({ verbosity: probeVerbosity }),
+    });
+    const readLpBack = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
+      headers: hdrA,
+    });
+    const readLpRows = await readLpBack.json().catch(() => []);
+    record(
+      results,
+      "user A cloud learning_profiles round-trip",
+      updLpRes.ok && readLpRows[0]?.verbosity === probeVerbosity,
+      `HTTP ${updLpRes.status} value=${readLpRows[0]?.verbosity}`
+    );
+
+    const bLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
+      headers: hdrB,
+    });
+    const bLpRows = await bLpRes.json().catch(() => []);
+    record(results, "user B cannot read user A learning_profiles", Array.isArray(bLpRows) && bLpRows.length === 0, `visibleRows=${bLpRows.length}`);
+
+    // Restore original verbosity cleanly
+    await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
+      method: "PATCH",
+      headers: hdrA,
+      body: JSON.stringify({ verbosity: origVerbosity }),
+    });
+
+    // 6. Admin lease acquire -> concurrency lock -> release -> summary (User A must be admin)
     const aLease1 = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {
       method: "POST",
       headers: hdrA,
@@ -185,11 +241,12 @@ async function run() {
       const dup = await aLeaseDup.json().catch(() => ({}));
       record(results, "admin concurrent lease blocked (USER_BUSY)", dup.allowed === false && dup.code === "USER_BUSY", `code=${dup.code || aLeaseDup.status}`);
 
-      await fetch(`${url}/rest/v1/rpc/release_ai_quota_lease`, {
+      const relRes = await fetch(`${url}/rest/v1/rpc/release_ai_quota_lease`, {
         method: "POST",
         headers: hdrA,
         body: JSON.stringify({ p_lease_id: l1.leaseId }),
       });
+      record(results, "admin release lease", relRes.ok, `HTTP ${relRes.status}`);
 
       const aSum = await fetch(`${url}/rest/v1/rpc/get_ai_quota_summary`, {
         method: "POST",
@@ -197,7 +254,12 @@ async function run() {
         body: JSON.stringify({}),
       });
       const sumBody = await aSum.json().catch(() => ({}));
-      record(results, "admin quota summary readable", aSum.ok && typeof sumBody.globalUsedToday === "number", `used=${sumBody.globalUsedToday}`);
+      record(
+        results,
+        "admin quota summary readable & lease cleared",
+        aSum.ok && typeof sumBody.globalUsedToday === "number" && sumBody.activeLeases === 0,
+        `used=${sumBody.globalUsedToday} activeLeases=${sumBody.activeLeases} requireAdmin=${sumBody.requireAdmin}`
+      );
     }
   }
 

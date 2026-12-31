@@ -24,9 +24,13 @@ async function postCoach(payload) {
     throw new Error(`Hard cap reached (${MAX_REQUESTS} requests).`);
   }
   sent++;
+  const headers = { "Content-Type": "application/json" };
+  if (process.env.COACH_AUTH_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.COACH_AUTH_TOKEN}`;
+  }
   const res = await fetch(`${API_BASE}/api/coach`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(12000),
   });
