@@ -1,5 +1,7 @@
 # Vocal Chess 2.0
 
+**Live Public Demo (Option A — Offline-First, \$0):** [https://vocal-chess.pages.dev](https://vocal-chess.pages.dev) *(Stockfish 19.0.2 WASM, all 4 modes, deterministic agents, learning profile, practice drills, and Browser Web Speech; remote AI disabled so zero cloud API quota is exposed.)*
+
 An accessible, voice-first chess platform powered by **Stockfish 19.0.2 WASM**, a **3-tier speech pipeline** (offline Vosk, Browser Web Speech, and hardened Groq Whisper proxy), and a **reusable, tool-grounded Agentic AI architecture** — designed and verified for **\$0 initial expenditure**.
 
 ---

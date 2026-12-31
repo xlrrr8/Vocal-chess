@@ -52,7 +52,16 @@ const VoiceRouter: React.FC = () => {
 
   return (
     <div className="voice-session-shell">
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          const main = document.getElementById("main-content");
+          main?.focus();
+          main?.scrollIntoView();
+        }}
+      >
         Skip to main content
       </a>
       <aside className="voice-session-bar" aria-label="Voice navigation and microphone">
