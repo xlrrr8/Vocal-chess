@@ -90,6 +90,17 @@
 - **Portfolio & Career Ecosystem Docs:** Created `PORTFOLIO_KIT.md` (resume summary, 2-minute demo script, interview Q&A, original vs. third-party table, physical mic/screen-reader checklist) and `CAREER_ECOSYSTEM_REUSE.md` (10-component extraction plan without modifying the separate Career Ecosystem repo). Updated `README.md` with embedded screenshots and verified **87/87** test results.
 - **Final Release Deployed (Option A, ₹0):** Merged `origin/main` (`04314a7`) cleanly into `vocal-chess-v2` (`0addfee`), deleted obsolete `origin/gh-pages` (`e125c61`), verified live Groq smoke test (`3/3` free-tier requests, `openai/gpt-oss-20b`), fixed `HashRouter` skip-link focus bug in `src/App.tsx`, and deployed **Option A** (`PUBLIC_AI_ENABLED = "false"`, zero Groq credentials) to Cloudflare Pages at **https://vocal-chess.pages.dev**.
 
+### Vocal Chess 3.0 — Full Account Platform *(Branch `vocal-chess-v3`, In Progress — Do Not Push to `main`)*
+- **Backup & Branch:** Created `Vocal-Chess-Pre-V3-Backup`; branched `vocal-chess-v3` cleanly (keeping live v2 on `main` untouched).
+- **Phase 1 — Architecture & Supabase Free-Tier Audit:** Created `V3_ARCHITECTURE.md`. Verified Supabase Free Plan (no credit card required, `2` active projects, `500 MB` DB, `50K` MAUs, `1 GB` storage, `5 GB` egress, auto-pauses after `7` days inactivity -> offline-first Guest/Local mode stays primary).
+- **Phase 2 & 3 — Auth, RBAC, Migration, Sync & SQL RLS:**
+  - Created `supabase/migrations/001_vocal_chess_v3.sql` (`11` tables, strict RLS ownership policies, `SECURITY DEFINER` `is_admin()`, automatic signup bootstrap trigger).
+  - Updated `.env.example` with placeholder-only `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` (zero `service_role` allowed).
+  - Built reusable zero-dependency platform core in `src/platform/`: `auth/types.ts`, `auth/supabaseRestClient.ts` (blocks `service_role` JWTs), `auth/localAccountStore.ts` (Web Crypto `PBKDF2-SHA256` salted hashing — zero plaintext passwords), `auth/AuthContext.tsx`, `sync/migrationService.ts` (idempotent guest-to-account migration), `sync/syncEngine.ts` (offline sync queue), `memory/accountMemory.ts`, and `admin/telemetry.ts` (PII/key-redacted).
+- **Phase 4, 5 & 7 — Auth, Dashboard, AI Memory & Admin UI:** Added `ProtectedRoute.tsx`, `AuthPage.tsx` (login/register/recover/Google OAuth/guest), `DashboardPage.tsx` (real stats, continue game, openings/weaknesses, roadmap, AI memory, guest migration banner, profile settings), and `AdminPage.tsx` (anonymized user table, role management, service health, telemetry log). Wired account AI memory & telemetry into `Game.tsx` and routes into `App.tsx`.
+- **Phase 6 — Safe Installable PWA:** Added `public/manifest.webmanifest`, `public/sw.js` (strictly excludes `/api/`, `/auth/`, `/rest/`, and `Authorization` requests from caching), manifest/theme links in `index.html`, SW registration in `src/main.tsx`, and `no-cache` headers for `/sw.js` in `public/_headers`.
+- **Phase 8 — Tests:** Added `tests/v3-platform.cjs` (`8/8` passing) and expanded `e2e/vocal-chess.spec.ts` (`7` Chromium tests). Total Node tests: **89/89 passing**.
+
 ---
 
 ## Backlog & Prioritized Roadmap

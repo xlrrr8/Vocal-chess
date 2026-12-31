@@ -9,6 +9,9 @@ import ChessBoard from "./ChessBoard";
 import ConfirmDialog from "./components/ConfirmDialog";
 import PromotionDialog from "./components/PromotionDialog";
 import type { PromotionPiece } from "./components/PromotionDialog";
+import { useAuth } from "./platform/auth/AuthContext";
+import { recordAccountMemory } from "./platform/memory/accountMemory";
+import { recordTelemetryEvent } from "./platform/admin/telemetry";
 import LearningPracticePanel from "./components/LearningPracticePanel";
 import {
   loadLearningProfile,
@@ -149,6 +152,7 @@ interface GameProps {
 
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
+  const { isAuthenticated, user } = useAuth();
   const handsFreeMode = mode === "physically-disabled";
   const beginnerMode = mode === "beginner";
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
@@ -941,6 +945,14 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       });
       setLearningProfile(updated);
       saveLearningProfile(updated);
+      if (isAuthenticated) {
+        recordAccountMemory(user.id, {
+          topic: "Game Analysis",
+          summary: `Analyzed ${mode} game (${result.whiteCounts.blunder + result.blackCounts.blunder} total blunder(s), ${playerFirst ? `opening ${playerFirst}` : "custom opening"}).`,
+          sourceKind: "game_analysis",
+        });
+      }
+      recordTelemetryEvent("game_started", "info", `Game analyzed (${mode})`);
     }
     if (fromVoice || accessibleMode) {
       sayAssistance(
@@ -1520,6 +1532,14 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 const next = recordExerciseCompleted(learningProfile, ex.id);
                 setLearningProfile(next);
                 saveLearningProfile(next);
+                if (isAuthenticated) {
+                  recordAccountMemory(user.id, {
+                    topic: "Practice Completed",
+                    summary: `Solved ${ex.title} (${ex.category}).`,
+                    sourceKind: "practice",
+                  });
+                }
+                recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
               }}
             />
           </section>

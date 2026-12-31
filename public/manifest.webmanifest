@@ -1,0 +1,19 @@
+{
+  "name": "Vocal Chess",
+  "short_name": "Vocal Chess",
+  "description": "Accessible voice-first chess platform with Stockfish 19 WASM and tool-grounded agentic coaching.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05060a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "education", "utilities"]
+}
