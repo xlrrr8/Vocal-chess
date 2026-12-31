@@ -12,7 +12,7 @@ import {
 } from "./localAccountStore";
 import { hasPendingGuestData, loadAccountData, migrateGuestDataToAccount } from "../sync/migrationService";
 import type { MigrationResult } from "../sync/migrationService";
-import { enqueueSyncItem, flushSyncQueue } from "../sync/syncEngine";
+import { enqueueSyncItem, flushSyncQueue, clearSyncQueueForUser } from "../sync/syncEngine";
 import {
   dispatchQueuedSyncItem,
   pushLearningProfileToCloud,
@@ -101,7 +101,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
       if (session.accessToken) {
-        const r = await flushSyncQueue((item) => dispatchQueuedSyncItem(supabaseClient, session.accessToken!, item));
+        const r = await flushSyncQueue(
+          (item) => dispatchQueuedSyncItem(supabaseClient, session.accessToken!, item),
+          undefined,
+          session.user.id
+        );
         if (r.synced > 0) setSyncNotice(`Synced ${r.synced} queued update(s) to Supabase.`);
       }
     };
@@ -162,11 +166,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [supabaseClient]);
 
   const logout = useCallback(async () => {
+    const prevUserId = session?.user.id;
     if (supabaseClient && session?.accessToken) {
       await supabaseClient.signOut(session.accessToken);
     }
+    if (prevUserId) {
+      clearSyncQueueForUser(prevUserId);
+    }
     setSession(null);
+    setSyncNotice("");
     saveStoredSession(null);
+    setGuestDataVersion((v) => v + 1);
     recordTelemetryEvent("auth_logout", "info", "User signed out");
   }, [supabaseClient, session]);
 

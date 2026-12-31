@@ -54,7 +54,8 @@ export function enqueueSyncItem(
 
 export async function flushSyncQueue(
   handler: (item: SyncItem) => Promise<boolean>,
-  storage: Storage | null = getSafeStorage()
+  storage: Storage | null = getSafeStorage(),
+  expectedUserId?: string
 ): Promise<{ synced: number; remaining: number; dropped: number }> {
   const queue = loadSyncQueue(storage);
   if (!queue.length) return { synced: 0, remaining: 0, dropped: 0 };
@@ -64,6 +65,11 @@ export async function flushSyncQueue(
   let dropped = 0;
 
   for (const item of queue) {
+    // Strict owner isolation: never flush another user's queued updates!
+    if (expectedUserId && item.userId !== expectedUserId) {
+      remaining.push(item);
+      continue;
+    }
     try {
       const ok = await handler(item);
       if (ok) {
@@ -84,4 +90,13 @@ export async function flushSyncQueue(
 
   saveSyncQueue(remaining, storage);
   return { synced, remaining: remaining.length, dropped };
+}
+
+export function clearSyncQueueForUser(
+  userId: string,
+  storage: Storage | null = getSafeStorage()
+): void {
+  if (!storage || !userId) return;
+  const filtered = loadSyncQueue(storage).filter((q) => q.userId !== userId);
+  saveSyncQueue(filtered, storage);
 }

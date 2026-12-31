@@ -6,6 +6,8 @@ import Game from "./Game";
 import AuthPage from "./pages/AuthPage";
 import DashboardPage from "./pages/DashboardPage";
 import AdminPage from "./pages/AdminPage";
+import AssistantPage from "./pages/AssistantPage";
+import HistoryPage from "./pages/HistoryPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./platform/auth/AuthContext";
 import { GAME_MODES, isGameMode } from "./gameModes";
@@ -99,6 +101,8 @@ const VoiceRouter: React.FC = () => {
         <Route path="/" element={<HomePage />} />
         <Route path="/modes" element={<ModeSelection />} />
         <Route path="/auth" element={<AuthPage />} />
+        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/history" element={<HistoryPage />} />
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute minRole="admin"><AdminPage /></ProtectedRoute>} />
         <Route path="/game" element={<Navigate to="/modes" replace />} />

@@ -3,11 +3,14 @@
 //   - NEVER cache /api/*, /auth/v1/*, /rest/v1/*, or any request with Authorization header.
 //   - Only cache same-origin static app shell & Stockfish WASM assets.
 
-const CACHE_NAME = "vocal-chess-v3-static-1";
+const CACHE_NAME = "vocal-chess-v3-static-2";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
   "/favicon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
   "/manifest.webmanifest",
   "/stockfish/stockfish-19-lite-single.js",
   "/stockfish/stockfish-19-lite-single.wasm",

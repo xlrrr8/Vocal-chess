@@ -1,18 +1,31 @@
 {
-  "name": "Vocal Chess",
+  "name": "Vocal Chess 3.0",
   "short_name": "Vocal Chess",
-  "description": "Accessible voice-first chess platform with Stockfish 19 WASM and tool-grounded agentic coaching.",
+  "description": "Accessible voice-first chess platform with Stockfish 19 WASM, cloud sync, and tool-grounded agentic coaching.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#05060a",
   "theme_color": "#4f46e5",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "categories": ["games", "education", "utilities"]
