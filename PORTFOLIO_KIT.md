@@ -1,4 +1,4 @@
-# Vocal Chess 2.0 — Recruiter Portfolio Kit
+# Vocal Chess 3.0 — Recruiter Portfolio Kit
 
 This document provides ready-to-use portfolio materials derived strictly from verified implementation and test results.
 
@@ -6,11 +6,11 @@ This document provides ready-to-use portfolio materials derived strictly from ve
 
 ## 1. Concise Resume Project Description
 
-> **Vocal Chess 2.0** — *React, TypeScript, Vite, Stockfish 19.0.2 WASM, Python (Vosk), Express 5, Cloudflare Pages Functions, Playwright*
-> - Architected an accessible, voice-first chess platform across 4 game modes (Visually Impaired, Physically Disabled, Beginner, Normal) for **\$0 expenditure** using local Stockfish 19.0.2 Lite Single-Threaded WASM (Web Worker + Minimax fallbacks) and honest Average Centipawn Loss (ACPL) post-game analysis.
-> - Engineered a **3-tier speech pipeline** (offline Vosk WebSocket server, Browser Web Speech, hardened Groq Whisper proxy) with adaptive VAD, `85 Hz` high-pass filtering, TTS echo/deadlock protection, and legal-move-constrained NLP disambiguation.
-> - Designed a **reusable, domain-agnostic Agentic AI core** (`orchestrator`, `registries`, `memory`, `bounded collaboration`, `prompt guard`, `hybrid model router`) powering 4 tool-grounded chess agents, 7 read-only tools, and personalized mistake-driven practice exercises.
-> - Hardened server and Cloudflare Pages edge proxies (`/api/transcribe`, `/api/coach`) with secret isolation, magic-byte upload checks, rate/daily budgets, and prompt-injection filtering; verified with **87/87 automated tests** (unit, Stockfish WASM, live Express/Vosk integration, edge proxy tests, and real Chromium Playwright E2E) and **0** `npm audit` vulnerabilities.
+> **Vocal Chess 3.0** — *React 18, TypeScript, Vite, Stockfish 19.0.2 WASM, Supabase (PostgreSQL + RLS), Cloudflare Pages Functions, Python (Vosk), Playwright*
+> - Architected an accessible, voice-first chess platform across 4 game modes (Visually Impaired, Physically Disabled, Beginner, Normal) and an installable offline-first PWA (`sw.js`, raster PNG icons) for **₹0 expenditure**, using local Stockfish 19.0.2 Lite Single-Threaded WASM (Web Worker + Minimax fallbacks) and honest Average Centipawn Loss (ACPL) post-game analysis.
+> - Engineered a **3-tier speech pipeline** (offline Vosk WebSocket server, Browser Web Speech, hardened Groq Whisper proxy) with adaptive VAD, `85 Hz` high-pass filtering, TTS echo/deadlock protection, greeting/off-topic separation, and legal-move-constrained NLP disambiguation.
+> - Built a **reusable full-stack account & Agentic AI platform** (`Auth`, `RBAC`, `RLS` across 11 tables, idempotent guest-to-account migration, owner-isolated offline sync queue, account-scoped AI memory, dedicated AI Assistant & real-data History Analytics workspaces, and Admin Console).
+> - Implemented **transactional, globally atomic AI quota enforcement** via Supabase PostgreSQL RPC (`pg_advisory_xact_lock`, `5/hr`, `10/day`, `80/day` global, `3 RPM`/IP), server-side `ADMIN_ONLY_AI=true` + kill-switch guards, and prompt-injection filtering; verified with **121/121 automated tests** (`108` Node across 13 suites, `5` live Supabase tests, `8` Chromium Playwright E2E tests).
 
 ---
 

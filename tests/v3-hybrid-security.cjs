@@ -212,8 +212,18 @@ describe("Authenticated Edge /api/coach — Kill Switch, JWT Auth & Dual Quotas"
     const origFetch = global.fetch;
     try {
       global.fetch = async (url) => {
-        if (String(url).includes("/auth/v1/user")) {
+        const u = String(url);
+        if (u.includes("/auth/v1/user")) {
           return new Response(JSON.stringify({ id: "u-err", email_confirmed_at: "2027-01-01T00:00:00Z" }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/user_roles")) {
+          return new Response(JSON.stringify([{ role: "admin" }]), { status: 200 });
+        }
+        if (u.includes("/rest/v1/rpc/acquire_ai_quota_lease")) {
+          return new Response(JSON.stringify({ allowed: true, leaseId: "11111111-1111-1111-1111-111111111111", remainingUserDaily: 9, remainingGlobalDaily: 79 }), { status: 200 });
+        }
+        if (u.includes("/rest/v1/rpc/release_ai_quota_lease")) {
+          return new Response("", { status: 204 });
         }
         throw new Error("Simulated upstream crash");
       };

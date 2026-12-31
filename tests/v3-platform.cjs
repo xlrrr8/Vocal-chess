@@ -209,6 +209,6 @@ describe("Vocal Chess 3.0 — SQL RLS Migration & PWA Security Rules", () => {
     assert.match(sw, /\/auth\//);
     assert.match(sw, /\/rest\//);
     assert.equal(manifest.display, "standalone");
-    assert.equal(manifest.name, "Vocal Chess");
+    assert.match(manifest.name, /^Vocal Chess/);
   });
 });

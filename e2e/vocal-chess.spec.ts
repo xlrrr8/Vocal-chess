@@ -234,4 +234,34 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await page.goto("/#/game/normal");
     await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
   });
+
+  test("Vocal Chess 3.0 Final: AppShell workspace, AI Assistant chat, History analytics, PWA PNG icons, and mobile nav", async ({ page }) => {
+    // Raster PWA icons serve cleanly
+    for (const iconPath of ["/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"]) {
+      const iconRes = await page.request.get(iconPath);
+      expect(iconRes.status()).toBe(200);
+    }
+
+    // AI Assistant workspace handles prompts cleanly with provenance badge
+    await page.goto("/#/assistant");
+    await expect(page.getByRole("heading", { name: /AI Chess Assistant/i })).toBeVisible();
+    await page.getByRole("button", { name: /Opening tips/i }).click();
+    await expect(page.locator(".assistant-bubble.assistant-assistant").last()).toBeVisible();
+    await expect(page.locator(".assistant-badge").last()).toContainText(/Deterministic/i);
+
+    // History & Progress Analytics renders honest empty state without fabricated charts
+    await page.goto("/#/history");
+    await expect(page.getByRole("heading", { name: /Game History & Progress Analytics/i })).toBeVisible();
+    await expect(page.getByText(/zero fabricated statistics/i)).toBeVisible();
+
+    // Mobile responsive AppShell menu toggles cleanly without horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/assistant");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 4
+    );
+    expect(overflow).toBe(false);
+    await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
+    await expect(page.getByRole("link", { name: /History & Stats/i })).toBeVisible();
+  });
 });
