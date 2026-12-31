@@ -157,97 +157,126 @@ async function run() {
       `HTTP ${escRes.status} role=${bRoleRows[0]?.role || "unknown"}`
     );
 
-    // 5. Two-account cloud sync isolation (ai_learning_memory)
+    // 5. Two-account cloud sync isolation (ai_learning_memory) with guaranteed cleanup
     const marker = `isolation-probe-${Date.now()}`;
-    const insRes = await fetch(`${url}/rest/v1/ai_learning_memory`, {
-      method: "POST",
-      headers: { ...hdrA, Prefer: "return=representation" },
-      body: JSON.stringify({
-        user_id: a.userId,
-        topic: "Isolation Check",
-        summary: marker,
-        source_kind: "user_goal",
-      }),
-    });
-    record(results, "user A cloud memory write", insRes.status === 201, `HTTP ${insRes.status}`);
-    const insertedRows = await insRes.json().catch(() => []);
-    const rowId = insertedRows[0]?.id;
-
-    const bReadRes = await fetch(`${url}/rest/v1/ai_learning_memory?summary=eq.${encodeURIComponent(marker)}`, {
-      headers: hdrB,
-    });
-    const bRows = await bReadRes.json().catch(() => []);
-    record(results, "user B cannot read user A memory", Array.isArray(bRows) && bRows.length === 0, `visibleRows=${bRows.length}`);
-
-    if (rowId) {
-      await fetch(`${url}/rest/v1/ai_learning_memory?id=eq.${encodeURIComponent(rowId)}`, {
-        method: "DELETE",
-        headers: hdrA,
+    let rowId = null;
+    try {
+      const insRes = await fetch(`${url}/rest/v1/ai_learning_memory`, {
+        method: "POST",
+        headers: { ...hdrA, Prefer: "return=representation" },
+        body: JSON.stringify({
+          user_id: a.userId,
+          topic: "Isolation Check",
+          summary: marker,
+          source_kind: "user_goal",
+        }),
       });
+      record(results, "user A cloud memory write", insRes.status === 201, `HTTP ${insRes.status}`);
+      const insertedRows = await insRes.json().catch(() => []);
+      rowId = insertedRows[0]?.id || null;
+
+      const bReadRes = await fetch(`${url}/rest/v1/ai_learning_memory?summary=eq.${encodeURIComponent(marker)}`, {
+        headers: hdrB,
+      });
+      const bRows = await bReadRes.json().catch(() => []);
+      record(results, "user B cannot read user A memory", Array.isArray(bRows) && bRows.length === 0, `visibleRows=${bRows.length}`);
+
+      if (rowId) {
+        const bDelRes = await fetch(`${url}/rest/v1/ai_learning_memory?id=eq.${encodeURIComponent(rowId)}`, {
+          method: "DELETE",
+          headers: { ...hdrB, Prefer: "return=representation" },
+        });
+        const bDelRows = await bDelRes.json().catch(() => []);
+        record(
+          results,
+          "user B cannot delete user A memory",
+          bDelRes.status === 403 || bDelRes.status === 401 || (Array.isArray(bDelRows) && bDelRows.length === 0),
+          `HTTP ${bDelRes.status} deleted=${Array.isArray(bDelRows) ? bDelRows.length : 0}`
+        );
+      }
+    } finally {
+      if (rowId) {
+        await fetch(`${url}/rest/v1/ai_learning_memory?id=eq.${encodeURIComponent(rowId)}`, {
+          method: "DELETE",
+          headers: hdrA,
+        }).catch(() => undefined);
+      }
     }
 
-    // 5b. Cloud learning_profiles persistence round-trip & cross-account isolation
+    // 5b. Cloud learning_profiles persistence round-trip & cross-account isolation (restored in finally)
     const origLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
       headers: hdrA,
     });
     const origLpRows = await origLpRes.json().catch(() => []);
-    const origVerbosity = origLpRows[0]?.verbosity || "normal";
-    const probeVerbosity = origVerbosity === "concise" ? "simple" : "concise";
+    const origVerbosity = origLpRows[0]?.verbosity || null;
+    if (origVerbosity) {
+      const probeVerbosity = origVerbosity === "concise" ? "simple" : "concise";
+      try {
+        const updLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
+          method: "PATCH",
+          headers: { ...hdrA, Prefer: "return=representation" },
+          body: JSON.stringify({ verbosity: probeVerbosity }),
+        });
+        const readLpBack = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
+          headers: hdrA,
+        });
+        const readLpRows = await readLpBack.json().catch(() => []);
+        record(
+          results,
+          "user A cloud learning_profiles round-trip",
+          updLpRes.ok && readLpRows[0]?.verbosity === probeVerbosity,
+          `HTTP ${updLpRes.status} value=${readLpRows[0]?.verbosity}`
+        );
 
-    const updLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
-      method: "PATCH",
-      headers: { ...hdrA, Prefer: "return=representation" },
-      body: JSON.stringify({ verbosity: probeVerbosity }),
-    });
-    const readLpBack = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
-      headers: hdrA,
-    });
-    const readLpRows = await readLpBack.json().catch(() => []);
-    record(
-      results,
-      "user A cloud learning_profiles round-trip",
-      updLpRes.ok && readLpRows[0]?.verbosity === probeVerbosity,
-      `HTTP ${updLpRes.status} value=${readLpRows[0]?.verbosity}`
-    );
+        const bLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
+          headers: hdrB,
+        });
+        const bLpRows = await bLpRes.json().catch(() => []);
+        record(results, "user B cannot read user A learning_profiles", Array.isArray(bLpRows) && bLpRows.length === 0, `visibleRows=${bLpRows.length}`);
+      } finally {
+        await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
+          method: "PATCH",
+          headers: hdrA,
+          body: JSON.stringify({ verbosity: origVerbosity }),
+        }).catch(() => undefined);
+      }
+    } else {
+      record(results, "user A cloud learning_profiles row present", false, "No learning_profiles row returned for user A");
+    }
 
-    const bLpRes = await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}&select=verbosity`, {
-      headers: hdrB,
-    });
-    const bLpRows = await bLpRes.json().catch(() => []);
-    record(results, "user B cannot read user A learning_profiles", Array.isArray(bLpRows) && bLpRows.length === 0, `visibleRows=${bLpRows.length}`);
-
-    // Restore original verbosity cleanly
-    await fetch(`${url}/rest/v1/learning_profiles?user_id=eq.${encodeURIComponent(a.userId)}`, {
-      method: "PATCH",
-      headers: hdrA,
-      body: JSON.stringify({ verbosity: origVerbosity }),
-    });
-
-    // 6. Admin lease acquire -> concurrency lock -> release -> summary (User A must be admin)
-    const aLease1 = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {
-      method: "POST",
-      headers: hdrA,
-      body: JSON.stringify({}),
-    });
-    const l1 = await aLease1.json().catch(() => ({}));
-    record(results, "admin acquire lease #1", l1.allowed === true && Boolean(l1.leaseId), `code=${l1.code || "ok"}`);
-
-    if (l1.leaseId) {
-      const aLeaseDup = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {
+    // 6. Admin lease acquire -> concurrency lock -> release (guaranteed in finally) -> summary
+    let acquiredLeaseId = null;
+    try {
+      const aLease1 = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {
         method: "POST",
         headers: hdrA,
         body: JSON.stringify({}),
       });
-      const dup = await aLeaseDup.json().catch(() => ({}));
-      record(results, "admin concurrent lease blocked (USER_BUSY)", dup.allowed === false && dup.code === "USER_BUSY", `code=${dup.code || aLeaseDup.status}`);
+      const l1 = await aLease1.json().catch(() => ({}));
+      acquiredLeaseId = l1.leaseId || null;
+      record(results, "admin acquire lease #1", l1.allowed === true && Boolean(acquiredLeaseId), `code=${l1.code || "ok"}`);
 
-      const relRes = await fetch(`${url}/rest/v1/rpc/release_ai_quota_lease`, {
-        method: "POST",
-        headers: hdrA,
-        body: JSON.stringify({ p_lease_id: l1.leaseId }),
-      });
-      record(results, "admin release lease", relRes.ok, `HTTP ${relRes.status}`);
+      if (acquiredLeaseId) {
+        const aLeaseDup = await fetch(`${url}/rest/v1/rpc/acquire_ai_quota_lease`, {
+          method: "POST",
+          headers: hdrA,
+          body: JSON.stringify({}),
+        });
+        const dup = await aLeaseDup.json().catch(() => ({}));
+        record(results, "admin concurrent lease blocked (USER_BUSY)", dup.allowed === false && dup.code === "USER_BUSY", `code=${dup.code || aLeaseDup.status}`);
+      }
+    } finally {
+      if (acquiredLeaseId) {
+        const relRes = await fetch(`${url}/rest/v1/rpc/release_ai_quota_lease`, {
+          method: "POST",
+          headers: hdrA,
+          body: JSON.stringify({ p_lease_id: acquiredLeaseId }),
+        });
+        record(results, "admin release lease", relRes.ok, `HTTP ${relRes.status}`);
+      }
+    }
 
+    if (acquiredLeaseId) {
       const aSum = await fetch(`${url}/rest/v1/rpc/get_ai_quota_summary`, {
         method: "POST",
         headers: hdrA,
