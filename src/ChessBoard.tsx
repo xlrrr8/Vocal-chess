@@ -1,49 +1,47 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
+import type { Move, Square } from "chess.js";
 
 interface ChessBoardProps {
   fen: string;
   onMove: (from: string, to: string) => void;
   lastMoveSquares?: { from: string; to: string } | null;
   animatingSquare?: string | null;
+  motionMove?: Move | null;
+  checkedSquare?: string | null;
+  animations?: boolean;
+  showLegalMoves?: boolean;
+  hintMove?: { from: string; to: string } | null;
+  orientation?: "w" | "b";
 }
-
-type Square = {
-  file: string;
-  rank: number;
-  coord: string;
-};
-
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const RANKS = [8, 7, 6, 5, 4, 3, 2, 1];
+const names: Record<string, string> = { p:"pawn", n:"knight", b:"bishop", r:"rook", q:"queen", k:"king" };
 
-const ChessBoard: React.FC<ChessBoardProps> = ({ fen, onMove, lastMoveSquares, animatingSquare }) => {
+const ChessBoard: React.FC<ChessBoardProps> = ({
+  fen, onMove, lastMoveSquares, animatingSquare, motionMove, checkedSquare, animations = true, showLegalMoves = false, hintMove, orientation = "w",
+}) => {
+  const displayFiles = useMemo(() => (orientation === "b" ? [...FILES].reverse() : FILES), [orientation]);
+  const displayRanks = useMemo(() => (orientation === "b" ? [...RANKS].reverse() : RANKS), [orientation]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [focused, setFocused] = useState(orientation === "b" ? "e7" : "e2");
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const chess = useMemo(() => new Chess(fen), [fen]);
 
-  const pieceMap = useMemo(() => {
-    const chess = new Chess(fen);
-    const map: Record<string, string> = {};
-    for (let file of FILES) {
-      for (let rank of RANKS) {
-        const sq = `${file}${rank}`;
-        const piece = chess.get(sq as any);
-        if (piece) {
-          map[sq] = (piece.color === "w" ? piece.type.toUpperCase() : piece.type.toLowerCase());
-        }
-      }
-    }
-    return map;
-  }, [fen]);
-
-  const squares: Square[] = [];
-  for (const rank of RANKS) {
-    for (const file of FILES) {
-      squares.push({ file, rank, coord: `${file}${rank}` });
-    }
-  }
+  useEffect(() => setSelected(null), [fen]);
+  const destinations = useMemo(() => new Set(
+    showLegalMoves && selected && !chess.isGameOver()
+      ? chess.moves({ square: selected as Square, verbose: true }).map(m => m.to)
+      : []
+  ), [showLegalMoves, selected, chess]);
 
   const handleSquareClick = (coord: string) => {
+    if (showLegalMoves && chess.get(coord as Square)?.color === chess.turn() && selected !== coord) {
+      setSelected(coord);
+      return;
+    }
     if (!selected) {
+      if (showLegalMoves) return;
       setSelected(coord);
       return;
     }
@@ -55,107 +53,112 @@ const ChessBoard: React.FC<ChessBoardProps> = ({ fen, onMove, lastMoveSquares, a
     setSelected(null);
   };
 
-  const handleDragStart = (e: React.DragEvent, coord: string) => {
-    e.dataTransfer.setData("from", coord);
-    setSelected(coord);
+  const keyboard = (event: React.KeyboardEvent<HTMLButtonElement>, coord: string) => {
+    const file = displayFiles.indexOf(coord[0]);
+    const rank = displayRanks.indexOf(Number(coord[1]));
+    if (event.key === "Escape") { setSelected(null); return; }
+
+    let nextFile = file;
+    let nextRank = rank;
+    if (event.key === "ArrowLeft") nextFile = Math.max(0, file - 1);
+    else if (event.key === "ArrowRight") nextFile = Math.min(7, file + 1);
+    else if (event.key === "ArrowUp") nextRank = Math.max(0, rank - 1);
+    else if (event.key === "ArrowDown") nextRank = Math.min(7, rank + 1);
+    else if (event.key === "Home") nextFile = 0;
+    else if (event.key === "End") nextFile = 7;
+    else if (event.key === "PageUp") nextRank = 0;
+    else if (event.key === "PageDown") nextRank = 7;
+    else return;
+
+    event.preventDefault();
+    const next = displayFiles[nextFile] + displayRanks[nextRank];
+    setFocused(next);
+    refs.current[next]?.focus();
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = (e: React.DragEvent, to: string) => {
-    e.preventDefault();
-    const from = e.dataTransfer.getData("from");
-    if (from && from !== to) {
-      onMove(from, to);
-    }
-    setSelected(null);
-  };
-
-  const renderPiece = (symbol: string, coord: string, isAnimating: boolean = false) => {
+  const renderPiece = (symbol: string, coord: string, start?: string) => {
     const isWhite = symbol === symbol.toUpperCase();
     const type = symbol.toLowerCase();
-
-    const classes = [
-      "piece",
-      isWhite ? "piece-white" : "piece-black",
-      `piece-${type}`,
-      isAnimating ? "piece-pop" : "",
-    ].join(" ");
-
     const unicodeMap: Record<string, string> = {
-      p: isWhite ? "♙" : "♟",
-      r: isWhite ? "♖" : "♜",
-      n: isWhite ? "♘" : "♞",
-      b: isWhite ? "♗" : "♝",
-      q: isWhite ? "♕" : "♛",
-      k: isWhite ? "♔" : "♚",
+      p: isWhite ? "♙" : "♟", r: isWhite ? "♖" : "♜",
+      n: isWhite ? "♘" : "♞", b: isWhite ? "♗" : "♝",
+      q: isWhite ? "♕" : "♛", k: isWhite ? "♔" : "♚",
     };
-
+    const style = start ? ({
+      "--slide-x": `${(displayFiles.indexOf(start[0]) - displayFiles.indexOf(coord[0])) * 100}%`,
+      "--slide-y": `${(displayRanks.indexOf(Number(start[1])) - displayRanks.indexOf(Number(coord[1]))) * 100}%`,
+    } as React.CSSProperties) : undefined;
     return (
-      <span
-        draggable
-        onDragStart={(e) => handleDragStart(e, coord)}
-        className={classes}
-      >
+      <span aria-hidden="true"
+        className={["piece", isWhite ? "piece-white" : "piece-black", `piece-${type}`,
+          start && animations ? "piece-slide" : ""].join(" ")}
+        style={style}>
         {unicodeMap[type]}
       </span>
     );
   };
 
-  return (
-    <div className="board-wrapper">
-      <div className="board-grid-container">
-        {/* The grid is 9 columns x 9 rows: 
-            Column 1: Rank labels
-            Columns 2-9: Squares
-            Rows 1-8: Squares/Ranks
-            Row 9: File labels
-        */}
+  const activeMove = animations && animatingSquare && motionMove?.to === animatingSquare ? motionMove : null;
+  const castle = activeMove?.san.startsWith("O-O")
+    ? { from: (activeMove.san.startsWith("O-O-O") ? "a" : "h") + activeMove.to[1],
+        to: (activeMove.san.startsWith("O-O-O") ? "d" : "f") + activeMove.to[1] } : null;
 
-        {/* 8 rows of (Rank Label + 8 Squares) */}
-        {RANKS.map((rank) => (
+  return (
+    <div className="board-wrapper" role="group" aria-label="Chessboard. Use arrow keys to move, Home or End for row edges, Page Up or Page Down for column edges. Enter or Space selects a square, then a destination. Escape clears the selection.">
+      <div className="board-grid-container">
+        {displayRanks.map(rank => (
           <React.Fragment key={rank}>
-            <div className="coord-rank">{rank}</div>
-            {FILES.map((file) => {
+            <div className="coord-rank" aria-hidden="true">{rank}</div>
+            {displayFiles.map(file => {
               const coord = `${file}${rank}`;
-              const isDark = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 1;
-              const piece = pieceMap[coord];
-              const isSelected = selected === coord;
-              const isLastMoveFrom = lastMoveSquares?.from === coord;
-              const isLastMoveTo = lastMoveSquares?.to === coord;
-              const isAnimating = animatingSquare === coord;
+              const dark = (FILES.indexOf(file) + RANKS.indexOf(rank)) % 2 === 1;
+              const piece = chess.get(coord as Square);
+              const symbol = piece ? (piece.color === "w" ? piece.type.toUpperCase() : piece.type) : "";
+              const from = activeMove?.to === coord ? activeMove.from : castle?.to === coord ? castle.from : undefined;
+              const checked = checkedSquare === coord;
+              const capture = activeMove?.to === coord && Boolean(activeMove.captured);
+              const promote = activeMove?.to === coord && Boolean(activeMove.promotion);
+              const legal = destinations.has(coord as Square);
+              const label = `${coord[0]} ${coord[1]}, ${piece ? (piece.color === "w" ? "White" : "Black") + " " + names[piece.type] : "empty"}${checked ? ", king in check" : ""}${selected === coord ? ", selected" : ""}${legal ? ", legal destination" : ""}${hintMove?.from === coord ? ", suggested starting square" : hintMove?.to === coord ? ", suggested destination" : ""}`;
               return (
-                <div
-                  key={coord}
-                  className="square-container"
-                >
+                <div key={coord} className={`square-container ${from ? "square-moving" : ""}`}>
                   <button
-                    aria-label={coord}
-                    className={[
-                      "square",
-                      isDark ? "square-dark" : "square-light",
-                      isSelected ? "square-selected" : "",
-                      (isLastMoveFrom || isLastMoveTo) ? "square-last-move" : "",
+                    ref={el => { refs.current[coord] = el; }}
+                    type="button"
+                    tabIndex={focused === coord ? 0 : -1}
+                    aria-label={label}
+                    aria-pressed={selected === coord}
+                    onFocus={() => setFocused(coord)}
+                    onKeyDown={e => keyboard(e, coord)}
+                    className={["square", dark ? "square-dark" : "square-light",
+                      selected === coord ? "square-selected" : "",
+                      lastMoveSquares?.from === coord || lastMoveSquares?.to === coord ? "square-last-move" : "",
+                      checked ? "square-in-check" : "", promote ? "square-promotion" : "",
+                      hintMove?.from === coord ? "coach-hint-from" : hintMove?.to === coord ? "coach-hint-to" : "",
                     ].join(" ")}
                     onClick={() => handleSquareClick(coord)}
-                    onDragOver={handleDragOver}
-                    onDrop={(e) => handleDrop(e, coord)}
+                    draggable={Boolean(piece && piece.color === chess.turn())}
+                    onDragStart={event => { event.dataTransfer.setData("from", coord); setSelected(coord); }}
+                    onDragOver={event => event.preventDefault()}
+                    onDrop={event => {
+                      event.preventDefault();
+                      const origin = event.dataTransfer.getData("from");
+                      if (origin && origin !== coord) onMove(origin, coord);
+                      setSelected(null);
+                    }}
                   >
-                    {piece && renderPiece(piece, coord, isAnimating)}
+                    {piece && renderPiece(symbol, coord, from)}
+                    {legal && <span className={piece ? "coach-legal-ring" : "coach-legal-dot"} aria-hidden="true"/>}
+                    {checked && <span className="check-ring" aria-hidden="true" />}
+                    {capture && <span className="capture-burst" aria-hidden="true" />}
                   </button>
                 </div>
               );
             })}
           </React.Fragment>
         ))}
-
-        {/* Row 9: Bottom File Labels (plus an empty corner at Column 1) */}
-        <div className="coord-corner" />
-        {FILES.map((f) => (
-          <div key={`bot-${f}`} className="coord-file">{f}</div>
-        ))}
+        <div className="coord-corner" aria-hidden="true" />
+        {displayFiles.map(file => <div key={file} className="coord-file" aria-hidden="true">{file}</div>)}
       </div>
     </div>
   );

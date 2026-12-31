@@ -3,20 +3,45 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "prepare:engine": "node scripts/copy-stockfish.cjs",
+    "predev": "node scripts/copy-stockfish.cjs",
+    "prebuild": "node scripts/copy-stockfish.cjs",
+    "start": "node scripts/start-all.cjs",
     "dev": "vite",
+    "api": "node api/server.cjs",
+    "vosk": "node scripts/start-all.cjs --vosk-only",
+    "dev:all": "concurrently -n web,api -c cyan,green \"npm run dev\" \"npm run api\"",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:voice": "node tests/run-tests.cjs",
+    "test:milestone2": "node tests/milestone2.cjs",
+    "test:stockfish": "node tests/stockfish.cjs",
+    "test:agents": "node tests/agents.cjs",
+    "test:milestone32": "node tests/milestone32.cjs",
+    "test:milestone33": "node tests/milestone33.cjs",
+    "test:milestone4": "node tests/milestone4.cjs",
+    "test:edge": "node tests/milestone5-edge.cjs",
+    "test:integration": "node tests/integration.cjs",
+    "test:e2e": "playwright test",
+    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:integration"
   },
   "dependencies": {
     "chess.js": "^1.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.9.6"
+    "react-router-dom": "^7.9.6",
+    "stockfish": "19.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react-swc": "^3.7.0",
+    "concurrently": "^10.1.0",
     "typescript": "^5.6.3",
     "vite": "^6.0.5"
   }

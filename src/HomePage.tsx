@@ -1,12 +1,14 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link } from "react-router-dom";
 import knightHero from "./assets/hero_knight.png";
 import abstractWaves from "./assets/abstract_waves.png";
 
 const HomePage: React.FC = () => {
+    useEffect(() => { document.title = "Vocal Chess"; }, []);
     return (
         <div className="home-page">
             <div className="home-container">
+                <main id="main-content" tabIndex={-1}>
                 {/* Hero Section */}
                 <section className="hero-section">
                     <div className="hero-grid">
@@ -18,7 +20,7 @@ const HomePage: React.FC = () => {
                             <p className="hero-subtitle">
                                 Experience chess like never before. A sleek, modern chess experience with AI opponent and game analysis.
                             </p>
-                            <Link to="/game" className="cta-button">
+                            <Link to="/modes" className="cta-button">
                                 <span>Start Playing</span>
                                 <span className="arrow">→</span>
                             </Link>
@@ -64,31 +66,32 @@ const HomePage: React.FC = () => {
                                     <span className="instruction-icon">🎙️</span>
                                     <div>
                                         <h4 className="instruction-title">Voice Control</h4>
-                                        <p>Say commands like "knight to f3" backed by lightning-fast Groq APIs.</p>
+                                        <p>Say natural chess commands like "knight to f3" using the available voice recognition engine.</p>
                                     </div>
                                 </div>
                                 <div className="instruction-item">
                                     <span className="instruction-icon">🤖</span>
                                     <div>
                                         <h4 className="instruction-title">AI Engine</h4>
-                                        <p>Standard minimax engine to challenge your tactical skills.</p>
+                                        <p>Stockfish 19.0.2 WASM engine with Minimax fallback and configurable difficulty.</p>
                                     </div>
                                 </div>
                                 <div className="instruction-item">
                                     <span className="instruction-icon">📊</span>
                                     <div>
                                         <h4 className="instruction-title">In-depth Analysis</h4>
-                                        <p>Review your games with accuracy ratings and blunder detection.</p>
+                                        <p>Review your games with real centipawn-loss calculations and tactical explanations.</p>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </section>
+                </main>
 
                 {/* Footer */}
                 <footer className="home-footer">
-                    <p>Built with React, TypeScript, and chess.js</p>
+                    <p>Built with React, TypeScript, chess.js, and Stockfish WASM</p>
                 </footer>
             </div>
         </div>

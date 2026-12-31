@@ -1,45 +1,288 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { GAME_MODES } from "./gameModes";
+import type { GameMode } from "./gameModes";
+import { answerAssistance, parseAssistance, positionStatus, spokenMove } from "./voiceAssistance";
 import { Chess } from "chess.js";
+import type { Move } from "chess.js";
 import ChessBoard from "./ChessBoard";
-import VoiceController, { VoiceStatus, speak } from "./VoiceController";
-import { findBestMove, evaluate } from "./ChessEngine";
+import ConfirmDialog from "./components/ConfirmDialog";
+import PromotionDialog from "./components/PromotionDialog";
+import type { PromotionPiece } from "./components/PromotionDialog";
+import LearningPracticePanel from "./components/LearningPracticePanel";
+import {
+  loadLearningProfile,
+  recordExerciseCompleted,
+  recordGamePlayed,
+  resetLearningProfile,
+  saveLearningProfile,
+} from "./learning/learningProfile";
+import type { LearningProfile } from "./learning/learningProfile";
+import { selectNextExercise } from "./learning/practiceGenerator";
+import type { PracticeExercise } from "./learning/practiceGenerator";
+import { speak } from "./speech";
+import { CONTROL_HELP, confirmation, parseControl } from "./handsFreeCommands";
+import type { Control } from "./handsFreeCommands";
+import type { SpeechAlternative } from "./speech";
+import { useChessEngine } from "./hooks/useChessEngine";
+import { useChessAgents } from "./hooks/useChessAgents";
+import { useGamePersistence } from "./hooks/useGamePersistence";
+import type { ChessStateSnapshot } from "./agents/chess/types";
+import { ENGINE_BACKEND_LABELS } from "./engine/types";
+import { formatEngineScore } from "./engine/uciParser";
+import type { SavedGameRecord } from "./gamePersistence";
+import BeginnerPanel from "./BeginnerPanel";
+import type { CoachMessage } from "./BeginnerPanel";
+import { parseCoach, suggestMove, explainMove, lesson, COACH_HELP } from "./beginnerCoach";
+import type { Difficulty } from "./beginnerCoach";
 import { playMoveSound, playCaptureSound, playCheckSound, playGameOverSound, playIllegalMoveSound } from "./sounds";
+import { parseVoiceToMove, normalizeTranscript, NLPResult } from "./nlp";
 
+const PIECE_NAMES: Record<string, string> = {
+  p: "pawn", n: "knight", b: "bishop",
+  r: "rook", q: "queen", k: "king",
+};
 
-const initialGame = new Chess();
+const moveKey = (move: Move) =>
+  move.from + move.to + (move.promotion || "");
+
+const describeMove = (move: Move) =>
+  `${PIECE_NAMES[move.piece]} from ${move.from} to ${move.to}` +
+  (move.promotion ? `, promote to ${PIECE_NAMES[move.promotion]}` : "");
+
+// Restrict fuzzy correction to chess-shaped commands. Never execute a
+// guessed correction automatically, even if only one legal move matches.
+const spellingDistance = (a: string, b: string): number => {
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(
+        row[j - 1] + 1,
+        previous[j] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+    previous = row;
+  }
+  return previous[b.length];
+};
+
+const correctionVariants = (transcript: string): string[] => {
+  const normalized = normalizeTranscript(transcript);
+  const variants = new Set<string>([normalized]);
+
+  // "E one" and "E seven" may be transcribed as "even".
+  // Offer both as hypotheses; legal moves and confirmation decide.
+  if (/\beven$/.test(normalized)) {
+    variants.add(normalized.replace(/\beven$/, "e1"));
+    variants.add(normalized.replace(/\beven$/, "e7"));
+  }
+
+  for (const variant of Array.from(variants)) {
+    const match = variant.match(
+      /^((?:(?:please|can you|could you|would you|i want to|move|play|my|the|our)\s+)*)([a-z]+)(\s+(?:(?:from|on|at|to|into|take|takes|capture|captures)\s+)?[a-h][1-8]\b.*)$/
+    );
+    if (!match) continue;
+    const [, prefix, word, remainder] = match;
+    if (Object.values(PIECE_NAMES).includes(word)) continue;
+    for (const piece of Object.values(PIECE_NAMES)) {
+      if (spellingDistance(word, piece) <= 1) {
+        variants.add(prefix + piece + remainder);
+      }
+    }
+  }
+  variants.delete(normalized);
+  return Array.from(variants);
+};
+
+const answerChoice = (text: string, choices: Move[], game: Chess): Move | undefined => {
+  const command = normalizeTranscript(text);
+  if (choices.length === 1 && /^(yes(\s+yes)*|correct|confirm|yes please)$/.test(command)) {
+    return choices[0];
+  }
+
+  const option = command.match(/^(?:option|choice)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/);
+  if (option) {
+    const numbers: Record<string, number> = {
+      one: 1, two: 2, three: 3, four: 4, five: 5,
+      six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    };
+    return choices[(numbers[option[1]] || Number(option[1])) - 1];
+  }
+
+  const square = command.match(/^(?:(from|to|on|the one on|the one from)\s+)?([a-h][1-8])$/);
+  if (square) {
+    const matches = choices.filter(m => {
+      if (square[1] === "to") return m.to === square[2];
+      if (square[1]) return m.from === square[2];
+      return m.from === square[2] || m.to === square[2];
+    });
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  const promotion = command.match(/^(?:promote to\s+)?(queen|rook|bishop|knight)$/);
+  if (promotion) {
+    const matches = choices.filter(m =>
+      m.promotion && PIECE_NAMES[m.promotion] === promotion[1]
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  const parsed = parseVoiceToMove(text, game);
+  if (parsed.action === "move" && parsed.parsedMove) {
+    const key = moveKey(parsed.parsedMove);
+    return choices.find(m => moveKey(m) === key);
+  }
+  return undefined;
+};
 
 export type MoveRecord = {
   san: string;
   moveNumber: number;
 };
 
-export type AnalysisData = {
-  whiteAccuracy: number;
-  blackAccuracy: number;
-  whiteBlunders: number;
-  blackBlunders: number;
-  whiteMistakes: number;
-  blackMistakes: number;
-  evalHistory: number[];
-};
+interface GameProps {
+  mode: GameMode;
+  registerVoiceHandler: (handler: ((transcript: string, alternatives?: SpeechAlternative[]) => void) | null) => void;
+}
 
-const App: React.FC = () => {
+const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
+  const modeConfig = GAME_MODES[mode];
+  const handsFreeMode = mode === "physically-disabled";
+  const beginnerMode = mode === "beginner";
+  const [difficulty, setDifficulty] = useState<Difficulty>("easy");
+  const [hintsEnabled, setHintsEnabled] = useState(true);
+  const [legalHighlights, setLegalHighlights] = useState(true);
+  const [hint, setHint] = useState<{ fen: string; move: Move } | null>(null);
+  const [coachMessages, setCoachMessages] = useState<CoachMessage[]>([]);
+  const [coachFeedback, setCoachFeedback] = useState("");
+  const accessibleMode = mode === "visually-impaired" || handsFreeMode;
+  const navigate = useNavigate();
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const [controlPrompt, setControlPrompt] = useState("");
+  const pendingControl = useRef<{ action: Control; fen: string } | null>(null);
+  const analysisTimerRef = useRef<number | undefined>(undefined);
+  const [animations, setAnimations] = useState(true);
+  const [announceMoves, setAnnounceMoves] = useState(true);
+  const [assistanceText, setAssistanceText] = useState("");
+  const [motionMove, setMotionMove] = useState<Move | null>(null);
+  const motionTimer = useRef<number | undefined>(undefined);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    document.title = `${modeConfig.title} | Vocal Chess`;
+    headingRef.current?.focus();
+  }, [modeConfig.title]);
+
   const gameRef = useRef(new Chess());
   const [fen, setFen] = useState(gameRef.current.fen());
   const [moves, setMoves] = useState<MoveRecord[]>([]);
   const movesEndRef = useRef<HTMLDivElement>(null);
-  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
-  const [lastCommand, setLastCommand] = useState<string>("");
+  const [pipelineResult, setPipelineResult] = useState<NLPResult | null>(null);
+  const [ambiguousChoices, setAmbiguousChoices] = useState<Move[]>([]);
+  const pendingChoiceRef = useRef<{
+    fen: string;
+    choices: Move[];
+  } | null>(null);
+
+  const clearClarification = () => {
+    pendingChoiceRef.current = null;
+    setAmbiguousChoices([]);
+  };
 
   const [isAiMode, setIsAiMode] = useState<boolean>(false);
-  const [isAiThinking, setIsAiThinking] = useState<boolean>(false);
+  const [playerColor, setPlayerColor] = useState<"w" | "b">("w");
   const [lastMoveSquares, setLastMoveSquares] = useState<{ from: string; to: string } | null>(null);
   const [animatingSquare, setAnimatingSquare] = useState<string | null>(null);
 
   const [showModal, setShowModal] = useState(true);
-  const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [pgnInput, setPgnInput] = useState("");
+  const [pgnStatus, setPgnStatus] = useState("");
+  const [pendingLeaveTarget, setPendingLeaveTarget] = useState<string | null>(null);
+  const [pendingImportPgn, setPendingImportPgn] = useState<{ pgn: string; moveCount: number } | null>(null);
+  const [pendingResetLearning, setPendingResetLearning] = useState(false);
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; color: "w" | "b" } | null>(null);
+  const [learningProfile, setLearningProfile] = useState<LearningProfile>(() => loadLearningProfile());
+  const [activeExercise, setActiveExercise] = useState<PracticeExercise | null>(null);
+
+  const {
+    backend: engineBackend,
+    isThinking: isAiThinking,
+    isAnalyzing,
+    analysisProgress,
+    analysis,
+    engineError,
+    getEngine,
+    requestBestMove,
+    runGameAnalysis,
+    cancelMove,
+    cancelAnalysis,
+    clearAnalysis,
+  } = useChessEngine();
+
+  const {
+    isAgentBusy,
+    intelligenceMode,
+    providerStatus,
+    setIntelligenceMode,
+    cancelAgent,
+    matchesAgentQuery,
+    askAgent,
+    clearAgentMemory,
+  } = useChessAgents(getEngine);
+
+  const buildAgentSnapshot = (): ChessStateSnapshot => ({
+    fen: gameRef.current.fen(),
+    history: gameRef.current.history({ verbose: true }),
+    mode,
+    playerColor,
+    isAiMode,
+    difficulty,
+    hintsEnabled,
+    paused: pausedRef.current,
+    learningProfile,
+  });
+
+  const persistenceSettings = useMemo(
+    () => ({
+      isAiMode,
+      playerColor,
+      difficulty,
+      animations,
+      announceMoves,
+      hintsEnabled,
+      legalHighlights,
+    }),
+    [isAiMode, playerColor, difficulty, animations, announceMoves, hintsEnabled, legalHighlights]
+  );
+
+  const {
+    savedRecord,
+    dismissSavedRecord,
+    discardSavedGame,
+    exportPgnText,
+    downloadPgn,
+    parseImport,
+  } = useGamePersistence(mode, gameRef.current, fen, persistenceSettings, moves.length > 0);
+
+  const isAiTurn = (game: Chess) => isAiMode && game.turn() !== playerColor;
+  const aiColorLabel = playerColor === "w" ? "Black" : "White";
+
+  useEffect(() => () => window.clearTimeout(motionTimer.current), []);
+  useEffect(() => {
+    if (showModal && gameRef.current.isGameOver()) resultHeading.current?.focus();
+  }, [fen, showModal]);
+
+  const sayAssistance = (text: string) => {
+    setAssistanceText(text);
+    speak(text);
+  };
+
+  const announcesThisMove = (game: Chess) =>
+    accessibleMode ? announceMoves : (game.isCheck() || game.isGameOver());
 
   useEffect(() => {
     const list = movesEndRef.current?.closest('.moves-list');
@@ -48,31 +291,51 @@ const App: React.FC = () => {
     }
   }, [moves]);
 
-  // Trigger AI move when it's black's turn
+  // Cancel any queued computer move when the route is left.
+  const aiTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(aiTimerRef.current), []);
+
+  // Run AI move off the main thread via Web Worker engine manager; cancel on change/pause.
   useEffect(() => {
     const game = gameRef.current;
-    if (isAiMode && !game.isGameOver() && game.turn() === "b" && !isAiThinking) {
-      setIsAiThinking(true);
-      // Small delay so the UI shows "AI Thinking..." before blocking
-      setTimeout(() => {
+    if (!isAiMode || paused || game.isGameOver() || game.turn() === playerColor) {
+      cancelMove();
+      return;
+    }
+    const expectedFen = game.fen();
+    const moveDifficulty: Difficulty = beginnerMode ? difficulty : "medium";
+    let active = true;
+
+    aiTimerRef.current = window.setTimeout(() => {
+      if (!active || pausedRef.current || gameRef.current !== game || game.fen() !== expectedFen) {
+        return;
+      }
+      void requestBestMove(expectedFen, moveDifficulty).then((result) => {
+        if (!active || !result?.bestMove) return;
+        if (pausedRef.current || gameRef.current !== game || game.fen() !== expectedFen) return;
+        const from = result.bestMove.slice(0, 2);
+        const to = result.bestMove.slice(2, 4);
+        const promotion = result.bestMove.length >= 5 ? result.bestMove[4] : "q";
         try {
-          const bestMove = findBestMove(game.fen());
-          if (bestMove) {
-            const from = bestMove.substring(0, 2);
-            const to = bestMove.substring(2, 4);
-            const move = game.move({ from, to, promotion: "q" });
-            if (move) {
-              safeUpdateGame(from, to);
+          const move = game.move({ from, to, promotion });
+          if (move) {
+            safeUpdateGame(from, to);
+            if (!accessibleMode && !announcesThisMove(game)) {
               speak(`Computer plays ${move.san}`);
             }
           }
-        } catch (e) {
-          console.error("AI error:", e);
+        } catch (error) {
+          console.error("AI move error:", error);
         }
-        setIsAiThinking(false);
-      }, 100);
-    }
-  }, [fen, isAiMode]);
+      });
+    }, 100);
+
+    return () => {
+      active = false;
+      window.clearTimeout(aiTimerRef.current);
+      cancelMove();
+    };
+  }, [fen, isAiMode, playerColor, paused, difficulty, beginnerMode, requestBestMove, cancelMove]);
 
   const playSoundForMove = (game: InstanceType<typeof Chess>) => {
     if (game.isGameOver()) {
@@ -93,6 +356,8 @@ const App: React.FC = () => {
 
   const safeUpdateGame = (from?: string, to?: string) => {
     const game = gameRef.current;
+    clearClarification();
+    setHint(null);
     setFen(game.fen());
     const history = game.history({ verbose: true });
     const formatted: MoveRecord[] = history.map((m, i) => ({
@@ -101,161 +366,676 @@ const App: React.FC = () => {
     }));
     setMoves(formatted);
 
-    // Track move for highlights and animation
-    if (from && to) {
-      setLastMoveSquares({ from, to });
+    // Trigger exactly one animation and announcement for a committed move.
+    window.clearTimeout(motionTimer.current);
+    const last = history[history.length - 1];
+    setMotionMove(null);
+    setAnimatingSquare(null);
+    setLastMoveSquares(last ? { from: last.from, to: last.to } : null);
+    if (from && to && last && last.from === from && last.to === to) {
+      setMotionMove(last);
       setAnimatingSquare(to);
-      setTimeout(() => setAnimatingSquare(null), 300);
+      motionTimer.current = window.setTimeout(() => {
+        setAnimatingSquare(null);
+        setMotionMove(null);
+      }, 520);
+      playSoundForMove(game);
+      if (beginnerMode && (!isAiMode || last.color === "w")) {
+        setCoachFeedback(explainMove(game, last));
+      }
+      if (announcesThisMove(game)) {
+        const narration = `${spokenMove(last)} ${positionStatus(game)}`;
+        if (accessibleMode) sayAssistance(narration);
+        else speak(positionStatus(game));
+      }
+    } else if (accessibleMode && announceMoves) {
+      sayAssistance(positionStatus(game));
     }
-
-    playSoundForMove(game);
   };
 
   const handleSquareClick = (from: string, to: string) => {
+    if (pausedRef.current || pendingControl.current || isAiTurn(gameRef.current)) return;
+    const game = gameRef.current;
+    const legalMatches = game
+      .moves({ verbose: true })
+      .filter((m) => m.from === from && m.to === to);
+    if (legalMatches.length === 0) {
+      playIllegalMoveSound();
+      return;
+    }
+    if (legalMatches.some((m) => Boolean(m.promotion))) {
+      setPendingPromotion({ from, to, color: game.turn() });
+      return;
+    }
     try {
-      const move = gameRef.current.move({ from, to, promotion: "q" });
+      const move = game.move({ from, to });
       if (move) {
         safeUpdateGame(from, to);
       } else {
         playIllegalMoveSound();
       }
-    } catch (e) {
+    } catch {
       playIllegalMoveSound();
     }
   };
 
-  const handleVoiceMove = (moveInput: string | { from: string; to: string }) => {
+  const handleSelectPromotion = (piece: PromotionPiece) => {
+    const pending = pendingPromotion;
+    setPendingPromotion(null);
+    if (!pending || pausedRef.current || pendingControl.current || isAiTurn(gameRef.current)) return;
     try {
-      let move = null;
-      if (typeof moveInput === "string") {
-        try {
-          move = gameRef.current.move(moveInput);
-        } catch (e) {
-          // If standard parsing fails, fallback to natural language parsing
-          const validMoves = gameRef.current.moves({ verbose: true });
-          const normalizedInput = moveInput.toLowerCase().replace(/[-_]/g, " ").replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
-          
-          let bestMatch: { moveSan: string; matchLength: number } | null = null;
-          
-          for (const vm of validMoves) {
-            const pieceNames: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-            const pieceName = pieceNames[vm.piece];
-            const aliases: string[] = [];
-
-            aliases.push(`${pieceName} ${vm.to}`);
-            aliases.push(`${pieceName} to ${vm.to}`);
-            aliases.push(`${vm.piece.toUpperCase()}${vm.to}`);
-            aliases.push(vm.san.toLowerCase());
-
-            if (vm.captured) {
-              const capPiece = pieceNames[vm.captured];
-              aliases.push(`${pieceName} takes ${vm.to}`);
-              aliases.push(`${pieceName} captures ${vm.to}`);
-              aliases.push(`${pieceName} takes ${capPiece}`);
-              aliases.push(`${pieceName} takes ${capPiece} on ${vm.to}`);
-              if (vm.piece === 'p') {
-                aliases.push(`pawn takes ${vm.to}`);
-                aliases.push(`${vm.from[0]} takes ${vm.to}`);
-                aliases.push(`${vm.from[0]} takes ${capPiece}`);
-              }
-            }
-
-            if (vm.san === "O-O") {
-              aliases.push("castle kingside", "short castle", "castles kingside");
-            } else if (vm.san === "O-O-O") {
-              aliases.push("castle queenside", "long castle", "castles queenside");
-            }
-
-            for (const a of aliases) {
-               const cleanA = a.toLowerCase().replace(/[-_+#x=]/g, " ").replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
-               if (!cleanA) continue;
-               
-               // Match as a whole word within the spoken phrase, or exact string match
-               const isMatch = new RegExp(`\\b${cleanA}\\b`).test(normalizedInput) || cleanA === normalizedInput;
-               
-               if (isMatch) {
-                 if (!bestMatch || cleanA.length > bestMatch.matchLength) {
-                   bestMatch = { moveSan: vm.san, matchLength: cleanA.length };
-                 }
-               }
-            }
-          }
-
-          if (bestMatch) {
-            move = gameRef.current.move(bestMatch.moveSan);
-          }
-        }
-      } else {
-        move = gameRef.current.move({ ...moveInput, promotion: "q" });
-      }
-
+      const move = gameRef.current.move({
+        from: pending.from,
+        to: pending.to,
+        promotion: piece,
+      });
       if (move) {
-        safeUpdateGame(move.from, move.to);
+        safeUpdateGame(pending.from, pending.to);
       } else {
         playIllegalMoveSound();
       }
-    } catch (e) {
+    } catch {
       playIllegalMoveSound();
     }
   };
 
-  const runAnalysis = () => {
-    setIsAnalyzing(true);
-    const history = gameRef.current.history({ verbose: true });
-    const tempGame = new Chess();
-    const evals: number[] = [0]; // Starting eval
-
-    let wBlunders = 0, bBlunders = 0;
-    let wMistakes = 0, bMistakes = 0;
-    let wAccuracySum = 0, bAccuracySum = 0;
-
-    // Small delay to allow UI to show "Analyzing..."
-    setTimeout(() => {
-      history.forEach((move, i) => {
-        const prevEval = evaluate(tempGame);
-        tempGame.move(move);
-        const currentEval = evaluate(tempGame);
-        evals.push(currentEval);
-
-        const diff = Math.abs(currentEval - prevEval);
-        const isWhite = i % 2 === 0;
-
-        // Simple heuristic for analysis
-        if (diff > 300) {
-          isWhite ? wBlunders++ : bBlunders++;
-        } else if (diff > 150) {
-          isWhite ? wMistakes++ : bMistakes++;
-        }
-
-        // Fake accuracy based on eval stability
-        const moveAccuracy = Math.max(0, 100 - (diff / 10));
-        if (isWhite) wAccuracySum += moveAccuracy;
-        else bAccuracySum += moveAccuracy;
+  const applyVoiceMove = (candidate: Move, result: NLPResult): boolean => {
+    const game = gameRef.current;
+    // Revalidate immediately before changing the game.
+    const current = game.moves({ verbose: true }).find(
+      move => moveKey(move) === moveKey(candidate)
+    );
+    if (!current || pausedRef.current || pendingControl.current || isAiTurn(game)) {
+      playIllegalMoveSound();
+      clearClarification();
+      speak("That move is no longer available.");
+      setPipelineResult({
+        ...result, action: "error", parsedMove: undefined,
+        ambiguousMoves: undefined,
+        errorReason: "Move no longer available.",
+        interpretationFeedback: "Move no longer available.",
+        parsedStr: "Failed to parse",
       });
-
-      const whiteMoves = Math.ceil(history.length / 2);
-      const blackMoves = Math.floor(history.length / 2);
-
-      setAnalysis({
-        whiteAccuracy: whiteMoves ? Math.round(wAccuracySum / whiteMoves) : 100,
-        blackAccuracy: blackMoves ? Math.round(bAccuracySum / blackMoves) : 100,
-        whiteBlunders: wBlunders,
-        blackBlunders: bBlunders,
-        whiteMistakes: wMistakes,
-        blackMistakes: bMistakes,
-        evalHistory: evals
-      });
-      setIsAnalyzing(false);
-    }, 500);
+      return false;
+    }
+    const moved = game.move({
+      from: current.from,
+      to: current.to,
+      ...(current.promotion ? { promotion: current.promotion } : {}),
+    });
+    safeUpdateGame(moved.from, moved.to);
+    setPipelineResult({
+      ...result,
+      action: "move",
+      parsedMove: moved,
+      ambiguousMoves: undefined,
+      errorReason: undefined,
+      parsedStr: `${moved.from} → ${moved.to}`,
+      interpretationFeedback: `${describeMove(moved)} (${moved.san}).`,
+    });
+    return true;
   };
 
+  const requestClarification = (result: NLPResult, choices: Move[]) => {
+    pendingChoiceRef.current = {
+      fen: gameRef.current.fen(),
+      choices,
+    };
+    setAmbiguousChoices(choices);
+    const feedback = choices.length === 1
+      ? `Did you mean ${describeMove(choices[0])}? Say yes or cancel.`
+      : choices.length <= 3
+        ? choices.map((move, i) => `Option ${i + 1}, ${describeMove(move)}.`).join(" ") +
+        " Say the option number, starting square, or full move. Say cancel to try again."
+        : "Several moves are possible. Say the exact starting and destination squares, or cancel.";
+    setPipelineResult({
+      ...result, action: "ambiguous", parsedMove: undefined,
+      errorReason: undefined, ambiguousMoves: choices,
+      interpretationFeedback: feedback,
+      parsedStr: `Needs confirmation (${choices.length} options)`,
+    });
+    speak(feedback);
+  };
 
+  const executeClarification = (move: Move) => {
+    const pending = pendingChoiceRef.current;
+    if (!pending || pending.fen !== gameRef.current.fen() ||
+      !pending.choices.some(m => moveKey(m) === moveKey(move))) {
+      clearClarification();
+      speak("The position changed. Please say your move again.");
+      return;
+    }
+    const result: NLPResult = pipelineResult ?? {
+      rawTranscript: "", normalizedCommand: "", action: "move",
+      parsedStr: move.san, interpretationFeedback: "",
+    };
+    try {
+      if (applyVoiceMove(move, result) && !accessibleMode && !announcesThisMove(gameRef.current)) speak(describeMove(move));
+    } catch (error) {
+      console.error("Clarification error:", error);
+      clearClarification();
+      playIllegalMoveSound();
+    }
+  };
+
+  const updateHints = (enabled: boolean) => {
+    setHintsEnabled(enabled);
+    if (!enabled) setHint(null);
+  };
+
+  const askCoach = (text: string, voice = false) => {
+    const command = parseCoach(text);
+    const game = gameRef.current;
+
+    // Route contextual follow-ups, threats, evaluations, piece inspection,
+    // and previous-move questions through the deterministic agent orchestrator.
+    if (!command || command.kind === "last" || command.kind === "hint") {
+      const snapshot = buildAgentSnapshot();
+      const shouldUseOrchestrator =
+        matchesAgentQuery(text, snapshot) ||
+        command?.kind === "last" ||
+        (command?.kind === "hint" && hintsEnabled && !game.isGameOver() && !pausedRef.current && !isAiTurn(game));
+
+      if (shouldUseOrchestrator) {
+        const requestedFen = game.fen();
+        void askAgent(text, snapshot, buildAgentSnapshot).then((response) => {
+          if (response.cancelled) return;
+          // Highlight suggested move only if position is still current.
+          if (
+            !response.stale &&
+            gameRef.current.fen() === requestedFen &&
+            response.data &&
+            typeof response.data === "object" &&
+            "evalResult" in (response.data as Record<string, unknown>)
+          ) {
+            const evalRes = (response.data as { evalResult?: { bestMove?: string | null } }).evalResult;
+            const uci = evalRes?.bestMove;
+            if (uci && uci.length >= 4 && hintsEnabled) {
+              const matched = gameRef.current
+                .moves({ verbose: true })
+                .find((m) => m.from + m.to + (m.promotion || "") === uci || m.from + m.to === uci.slice(0, 4));
+              if (matched) setHint({ fen: requestedFen, move: matched });
+            }
+          }
+          const tag =
+            response.provenance === "model-grounded"
+              ? " [AI-phrased · verified facts]"
+              : "";
+          const answer = `${response.text}${tag}`;
+          setCoachMessages((previous) => [...previous.slice(-19), { question: text, answer }]);
+          if (voice) sayAssistance(response.spokenText || response.text);
+        });
+        return;
+      }
+    }
+
+    let answer: string;
+    if (!command) {
+      answer = "I can help with supported chess topics and the current board. " + COACH_HELP;
+    } else if (command.kind === "hint") {
+      if (!hintsEnabled) answer = "Suggested moves are off. Enable hints first.";
+      else if (game.isGameOver()) answer = "The game is over. Start a new game to get a move hint.";
+      else if (pausedRef.current) answer = "Resume the game before asking for a move hint.";
+      else if (isAiTurn(game)) answer = `Wait for ${aiColorLabel} to finish its computer move.`;
+      else {
+        const suggestion = suggestMove(game);
+        if (suggestion) {
+          setHint({ fen: game.fen(), move: suggestion.move });
+          answer = suggestion.text;
+        } else answer = "No legal suggestion is available.";
+      }
+    } else if (command.kind === "hide") {
+      setHint(null);
+      answer = "Hint highlight cleared.";
+    } else if (command.kind === "hints") {
+      updateHints(command.enabled);
+      answer = command.enabled ? "Suggested moves enabled." : "Suggested moves disabled.";
+    } else if (command.kind === "difficulty") {
+      setDifficulty(command.difficulty);
+      answer = "Computer difficulty set to " + command.difficulty + ". It applies when the computer opponent is enabled.";
+    } else answer = lesson(command);
+    setCoachMessages(previous => [...previous.slice(-19), { question: text, answer }]);
+    if (voice) sayAssistance(answer);
+  };
+
+  const handleVoiceTranscript = (
+    transcript: string,
+    alternatives: SpeechAlternative[] = []
+  ) => {
+    try {
+      const game = gameRef.current;
+      if (handleControl(transcript)) return;
+      if (matchesAgentQuery(transcript, buildAgentSnapshot())) {
+        askCoach(transcript, true);
+        return;
+      }
+      if (beginnerMode && parseCoach(transcript)) {
+        askCoach(transcript, true);
+        return;
+      }
+      if (beginnerMode && /^(?:explain|teach me|give me|suggest|what should|how to|how do i)\b/i.test(transcript.trim())) {
+        askCoach(transcript, true);
+        return;
+      }
+      // Handle strict read-only questions before the move parser.
+      // Never change the board or accept a guessed alternative as an action.
+      const query = parseAssistance(transcript);
+      if (query) {
+        sayAssistance(answerAssistance(game, query, isAiMode ? playerColor : game.turn()));
+        return;
+      }
+      {
+        // A possibly misrecognized question must not become a move.
+        if (/^(describe|read square|read rank|what is (on|at)|where is|legal moves|possible moves|whose turn|how many)\b/i.test(transcript.trim())) {
+          sayAssistance("Please repeat the question, or say help.");
+          return;
+        }
+      }
+      const primary = parseVoiceToMove(transcript, game);
+
+      // Never promote a low-ranked alternative to a global command.
+      if (primary.action === "global_command") {
+        clearClarification();
+        setPipelineResult(primary);
+        if (primary.globalCommand === "newgame") {
+          requestControlConfirmation("restart");
+        } else if (primary.globalCommand === "undo") {
+          requestControlConfirmation("undo");
+        }
+        else if (primary.globalCommand === "history") handleReadHistory();
+        return;
+      }
+
+      if (pausedRef.current) {
+        sayAssistance("Game paused. Say resume game.");
+        return;
+      }
+
+      if (isAiTurn(game) && !game.isGameOver()) {
+        return;
+      }
+
+      const pending = pendingChoiceRef.current;
+      if (pending && pending.fen !== game.fen()) clearClarification();
+      else if (pending) {
+        const answer = normalizeTranscript(transcript);
+        if (/^(cancel|cancel move|no|never mind)$/.test(answer)) {
+          clearClarification();
+          setPipelineResult(null);
+          speak("Move cancelled. Say your next move.");
+          return;
+        }
+        const chosen = answerChoice(transcript, pending.choices, game);
+        if (chosen) {
+          // A clarification is a new explicit confirmation, not a new guess.
+          if (applyVoiceMove(chosen, primary) && !accessibleMode && !announcesThisMove(game)) speak(describeMove(chosen));
+          return;
+        }
+        requestClarification(primary, pending.choices);
+        return;
+      }
+
+      const texts = Array.from(new Set([
+        transcript,
+        ...alternatives.map(value => value.transcript),
+      ].map(text => text.trim()).filter(Boolean)));
+
+      const candidates = new Map<string, Move>();
+      const collect = (result: NLPResult) => {
+        if (result.action === "move" && result.parsedMove) {
+          candidates.set(moveKey(result.parsedMove), result.parsedMove);
+        } else if (result.action === "ambiguous") {
+          for (const move of result.ambiguousMoves || []) {
+            candidates.set(moveKey(move), move);
+          }
+        }
+      };
+
+      // Parse all original speech alternatives against the SAME position.
+      for (const text of texts) {
+        if (parseControl(text) || parseAssistance(text) || (beginnerMode && parseCoach(text))) continue;
+        collect(parseVoiceToMove(text, game));
+      }
+
+      // Do not invent coordinates. Try bounded pronunciation hypotheses
+      // only when no original transcript matched a legal move.
+      if (candidates.size === 0) {
+        for (const text of texts) {
+          if (parseControl(text) || parseAssistance(text) || (beginnerMode && parseCoach(text))) continue;
+          for (const corrected of correctionVariants(text)) {
+            collect(parseVoiceToMove(corrected, game));
+          }
+        }
+      }
+      
+      // If no exact move was recognized, consider
+      // a spoken destination square as a suggestion.
+      if (candidates.size === 0) {
+        for (const text of texts) {
+          const square = normalizeTranscript(text);
+
+          if (/^[a-h][1-8]$/.test(square)) {
+            const possibleMoves = game
+              .moves({ verbose: true })
+              .filter(move => move.to === square);
+
+            for (const move of possibleMoves) {
+              candidates.set(moveKey(move), move);
+            }
+          }
+        }
+      }
+
+
+      const choices = Array.from(candidates.values());
+      const primaryMove = primary.action === "move" ? primary.parsedMove : undefined;
+
+      if (choices.length === 1 && primaryMove &&
+        moveKey(primaryMove) === moveKey(choices[0])) {
+        // All legal interpretations agree with the primary transcript.
+        applyVoiceMove(choices[0], primary);
+      } else if (choices.length > 0) {
+        // Alternative-only or conflicting interpretations require consent.
+        requestClarification(primary, choices);
+      } else {
+        setPipelineResult(primary);
+        playIllegalMoveSound();
+        speak("Please repeat.");
+      }
+    } catch (error) {
+      console.error("Voice command error:", error);
+      playIllegalMoveSound();
+    }
+  };
+
+  const clearControl = () => {
+    pendingControl.current = null;
+    setControlPrompt("");
+  };
+
+  const setGamePaused = (value: boolean) => {
+    if (gameRef.current.isGameOver()) {
+      sayAssistance(positionStatus(gameRef.current));
+      return;
+    }
+    clearControl();
+    pausedRef.current = value;
+    if (value) {
+      window.clearTimeout(aiTimerRef.current);
+      cancelMove();
+      clearClarification();
+    }
+    setPaused(value);
+    sayAssistance(value ? "Game paused. Say resume game when ready." : "Game resumed. " + positionStatus(gameRef.current));
+  };
+
+  const setOpponent = (computer: boolean) => {
+    clearControl();
+    if (!computer) {
+      window.clearTimeout(aiTimerRef.current);
+      cancelMove();
+    }
+    clearClarification();
+    setIsAiMode(computer);
+    sayAssistance(
+      computer
+        ? `Computer opponent enabled. You play ${playerColor === "w" ? "White" : "Black"}.`
+        : "Two player mode enabled."
+    );
+  };
+
+  const changePlayerColor = (nextColor: "w" | "b") => {
+    window.clearTimeout(aiTimerRef.current);
+    cancelMove();
+    clearClarification();
+    setPlayerColor(nextColor);
+    sayAssistance(
+      `You are now playing as ${nextColor === "w" ? "White" : "Black"}.`
+    );
+  };
+
+  const requestControlConfirmation = (action: Control) => {
+    if (action === "undo" && !gameRef.current.history().length) {
+      sayAssistance("No move to undo.");
+      return;
+    }
+    if ((action === "home" || action === "modes") && !gameRef.current.history().length) {
+      executeControl(action);
+      return;
+    }
+    clearClarification();
+    pendingControl.current = { action, fen: gameRef.current.fen() };
+    const prompt = action === "restart" ? "Start a new game and clear the current game?"
+      : action === "undo" ? "Undo your last move?"
+      : "Leave the current game? Your moves will be cleared.";
+    setControlPrompt(prompt + " Say yes or cancel.");
+    sayAssistance(prompt + " Say yes or cancel.");
+  };
+
+  const confirmControl = (accepted: boolean) => {
+    const pending = pendingControl.current;
+    if (!pending) return;
+    clearControl();
+    if (!accepted) { sayAssistance("Command cancelled."); return; }
+    if (pending.fen !== gameRef.current.fen()) {
+      sayAssistance("The position changed. Please say the command again.");
+      return;
+    }
+    executeControl(pending.action);
+  };
+
+  const executeControl = (action: Control) => {
+    const game = gameRef.current;
+    switch (action) {
+      case "computer": setOpponent(true); return;
+      case "friend": setOpponent(false); return;
+      case "play-white": changePlayerColor("w"); return;
+      case "play-black": changePlayerColor("b"); return;
+      case "pause": setGamePaused(true); return;
+      case "resume": setGamePaused(false); return;
+      case "restart":
+        handleNewGame();
+        if (!accessibleMode || !announceMoves) sayAssistance("New game. White to move.");
+        return;
+      case "undo":
+        handleUndo();
+        if (!accessibleMode || !announceMoves) sayAssistance("Move undone. " + positionStatus(gameRef.current));
+        return;
+      case "home":
+        speak("Returning to the home page.");
+        navigate("/");
+        return;
+      case "modes":
+        speak("Choose visually impaired, physically disabled, beginner, or normal mode.");
+        navigate("/modes");
+        return;
+      case "fullscreen":
+      case "exit-fullscreen":
+        void changeFullscreen(action === "fullscreen", true);
+        return;
+      case "analyze":
+        if (!game.isGameOver()) { sayAssistance("Complete the game before analyzing it."); return; }
+        setShowModal(true);
+        if (analysis) {
+          sayAssistance(
+            `Analysis complete. White average centipawn loss ${analysis.whiteAcpl ?? "not available"}. Black average centipawn loss ${analysis.blackAcpl ?? "not available"}.`
+          );
+        } else if (!isAnalyzing) {
+          sayAssistance("Analyzing the completed game.");
+          void runAnalysis(true);
+        }
+        return;
+      case "back-board":
+        if (game.isGameOver()) closeResult();
+        sayAssistance("Back to the board. " + positionStatus(game));
+        return;
+      case "help":
+        sayAssistance(mode === "visually-impaired"
+          ? answerAssistance(game, { kind: "help" }, isAiMode ? playerColor : game.turn()) +
+            " Say pause, resume, play computer, play as white, play as black, change mode, or home for game controls."
+          : CONTROL_HELP + (beginnerMode ? " " + COACH_HELP : ""));
+        return;
+      case "animations-on":
+      case "animations-off":
+        setAnimations(action === "animations-on");
+        sayAssistance(action === "animations-on" ? "Animations enabled." : "Animations disabled.");
+        return;
+    }
+  };
+
+  const handleControl = (transcript: string): boolean => {
+    // Confirm destructive actions only on a new, explicit primary recognition.
+    if (pendingControl.current) {
+      const answer = confirmation(transcript);
+      if (answer) confirmControl(answer === "yes");
+      else sayAssistance("Please say yes or cancel.");
+      return true;
+    }
+    const action = parseControl(transcript);
+    if (!action) return false;
+    if (action === "restart" || action === "undo" || action === "home" || action === "modes") {
+      requestControlConfirmation(action);
+    } else {
+      executeControl(action);
+    }
+    return true;
+  };
+
+  const runAnalysis = async (fromVoice = false) => {
+    window.clearTimeout(analysisTimerRef.current);
+    const history = gameRef.current.history({ verbose: true });
+    const result = await runGameAnalysis(history, 2);
+    if (!result || result.cancelled) return;
+    if (learningProfile.enabled) {
+      const playerFirst = history.find((m) => m.color === playerColor)?.san;
+      const mistakePositions = result.moves
+        .filter(
+          (m) =>
+            m.color === playerColor &&
+            m.bestMoveSan &&
+            (m.classification === "blunder" || m.classification === "mistake")
+        )
+        .slice(0, 3)
+        .map((m) => {
+          const temp = new Chess();
+          for (let i = 0; i < m.ply - 1; i++) {
+            const hm = history[i];
+            temp.move({ from: hm.from, to: hm.to, ...(hm.promotion ? { promotion: hm.promotion } : {}) });
+          }
+          return {
+            beforeFen: temp.fen(),
+            playedSan: m.san,
+            bestMoveSan: m.bestMoveSan!,
+            centipawnLoss: m.centipawnLoss,
+            classification: m.classification as "blunder" | "mistake",
+            weaknessTag: m.classification,
+          };
+        });
+      const updated = recordGamePlayed(learningProfile, {
+        mode,
+        difficulty,
+        playerFirstMoveSan: playerFirst,
+        analysis: result,
+        playerColor,
+        mistakePositions,
+      });
+      setLearningProfile(updated);
+      saveLearningProfile(updated);
+    }
+    if (fromVoice || accessibleMode) {
+      sayAssistance(
+        `Analysis complete using ${ENGINE_BACKEND_LABELS[result.engineBackend]}. ` +
+          `White average centipawn loss ${result.whiteAcpl ?? "n/a"}, blunders ${result.whiteCounts.blunder}. ` +
+          `Black average centipawn loss ${result.blackAcpl ?? "n/a"}, blunders ${result.blackCounts.blunder}.`
+      );
+    }
+  };
+
+  const loadPgnIntoGame = (pgnText: string, messagePrefix = "Loaded game") => {
+    const parsed = parseImport(pgnText);
+    if (!parsed.ok || !parsed.pgn) {
+      setPgnStatus(parsed.error || "Invalid PGN.");
+      return false;
+    }
+    window.clearTimeout(aiTimerRef.current);
+    cancelMove();
+    clearAnalysis();
+    clearAgentMemory();
+    clearControl();
+    clearClarification();
+    pausedRef.current = false;
+    setPaused(false);
+    setHint(null);
+    setCoachFeedback("");
+    setCoachMessages([]);
+    setPipelineResult(null);
+    setPendingPromotion(null);
+    setShowModal(true);
+
+    const next = new Chess();
+    next.loadPgn(parsed.pgn, { strict: false });
+    gameRef.current = next;
+    safeUpdateGame();
+    setPgnInput("");
+    setPgnStatus(`${messagePrefix} (${parsed.moveCount ?? 0} moves).`);
+    return true;
+  };
+
+  const handleRestoreSaved = (record: SavedGameRecord) => {
+    setIsAiMode(record.settings.isAiMode);
+    setPlayerColor(record.settings.playerColor);
+    setDifficulty(record.settings.difficulty);
+    setAnimations(record.settings.animations);
+    setAnnounceMoves(record.settings.announceMoves);
+    setHintsEnabled(record.settings.hintsEnabled);
+    setLegalHighlights(record.settings.legalHighlights);
+    if (loadPgnIntoGame(record.pgn, "Restored saved game")) {
+      dismissSavedRecord();
+    }
+  };
+
+  const handleImportSubmit = () => {
+    const parsed = parseImport(pgnInput);
+    if (!parsed.ok || !parsed.pgn) {
+      setPgnStatus(parsed.error || "Invalid PGN.");
+      return;
+    }
+    if (moves.length > 0) {
+      setPendingImportPgn({ pgn: parsed.pgn, moveCount: parsed.moveCount ?? 0 });
+      return;
+    }
+    loadPgnIntoGame(parsed.pgn, "Imported PGN");
+  };
+
+  const handleCopyPgn = async () => {
+    const pgn = exportPgnText();
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setPgnStatus("PGN copied to clipboard.");
+    } catch {
+      setPgnStatus("Clipboard unavailable. Use Download PGN instead.");
+    }
+  };
 
   const handleNewGame = () => {
-    setIsAiThinking(false);
-    setAnalysis(null);
+    window.clearTimeout(aiTimerRef.current);
+    window.clearTimeout(analysisTimerRef.current);
+    cancelMove();
+    clearAnalysis();
+    clearAgentMemory();
+    clearControl();
+    discardSavedGame();
+    pausedRef.current = false;
+    setPaused(false);
+    setAssistanceText("");
+    setCoachFeedback("");
+    setCoachMessages([]);
+    setPgnStatus("");
+    setHint(null);
     setShowModal(true);
-    setLastCommand("");
+    setPipelineResult(null);
+    setAmbiguousChoices([]);
+    setPendingPromotion(null);
     gameRef.current = new Chess();
     safeUpdateGame();
   };
@@ -276,18 +1056,42 @@ const App: React.FC = () => {
   };
 
   const handleUndo = () => {
-    setIsAiThinking(false);
+    window.clearTimeout(aiTimerRef.current);
+    cancelMove();
+    clearControl();
+    window.clearTimeout(analysisTimerRef.current);
+    clearAnalysis();
+    const history = gameRef.current.history({ verbose: true });
+    if (!history.length) return;
+    const last = history[history.length - 1];
     gameRef.current.undo();
+    // In computer mode, undo the AI reply together with the player's move.
+    if (isAiMode && last.color !== playerColor && gameRef.current.history().length) {
+      gameRef.current.undo();
+    }
+    setCoachFeedback("");
+    setCoachMessages([]);
+    setHint(null);
+    setShowModal(true);
     safeUpdateGame();
   };
 
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch((err) => {
-        console.error(`Error attempting to enable fullscreen: ${err.message}`);
-      });
-    } else {
-      document.exitFullscreen();
+  const changeFullscreen = async (enter: boolean, voice = false) => {
+    try {
+      if (enter && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (!enter && document.fullscreenElement) await document.exitFullscreen();
+      if (voice) sayAssistance(enter ? "Fullscreen enabled." : "Fullscreen closed.");
+    } catch (error) {
+      console.warn("Fullscreen unavailable:", error);
+      if (voice) sayAssistance("Your browser requires a button press or keyboard shortcut to enter fullscreen.");
+    }
+  };
+  const toggleFullscreen = () => { void changeFullscreen(!document.fullscreenElement); };
+
+  const confirmLeaveGame = (target: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (moves.length > 0 && !gameRef.current.isGameOver()) {
+      event.preventDefault();
+      setPendingLeaveTarget(target);
     }
   };
 
@@ -300,64 +1104,152 @@ const App: React.FC = () => {
     const winnerColor = game.turn() === "w" ? "Black" : "White";
     gameStatus = `Checkmate — ${winnerColor} wins`;
     winner = winnerColor;
+  } else if (game.isStalemate()) {
+    gameStatus = "Stalemate — Draw";
   } else if (game.isDraw()) {
     gameStatus = "Draw";
-  } else if (game.isStalemate()) {
-    gameStatus = "Stalemate";
   } else if (game.isCheck()) {
     gameStatus = `${game.turn() === "w" ? "White" : "Black"} is in check`;
   } else {
     gameStatus = `${game.turn() === "w" ? "White" : "Black"} to move`;
   }
 
+  const checkedSquare = game.isCheck()
+    ? game.board().flat().find(piece => piece?.type === "k" && piece.color === game.turn())?.square ?? null
+    : null;
+  const closeResult = () => {
+    setShowModal(false);
+    headingRef.current?.focus();
+  };
+
+  useLayoutEffect(() => {
+    registerVoiceHandler(handleVoiceTranscript);
+    return () => registerVoiceHandler(null);
+  });
+  useEffect(() => () => window.clearTimeout(analysisTimerRef.current), []);
+
   return (
-    <div className="app-root">
+    <div className="app-root" data-game-mode={mode} data-animations={animations ? "on" : "off"}>
       {isGameOver && showModal && (
-        <div className="game-over-overlay">
-          <div className="game-over-modal">
-            <h2>Game Over</h2>
-            <p className="result-text">{gameStatus}</p>
+        <div className={`game-over-overlay cinematic-result ${winner ? "result-win" : "result-draw"}`}
+          onKeyDown={event => {
+            if (event.key === "Escape") closeResult();
+            if (event.key !== "Tab") return;
+            const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled])"));
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (!first || !last) return;
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === resultHeading.current)) {
+              event.preventDefault(); last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault(); first.focus();
+            }
+          }}
+        >
+          <div className="result-particles" aria-hidden="true">
+            {Array.from({ length: 16 }, (_, i) => (
+              <span key={i} style={{ "--particle-x": `${(i * 37 + 9) % 100}%`, "--particle-delay": `${i * 65}ms` } as React.CSSProperties}/>
+            ))}
+          </div>
+          <div className="game-over-modal cinematic-modal" role="dialog" aria-modal="true" aria-labelledby="result-heading" aria-describedby="result-description">
+            <div className="result-emblem" aria-hidden="true">{winner ? "♔" : "½"}</div>
+            <h2 id="result-heading" ref={resultHeading} tabIndex={-1} className="result-heading">{winner ? "Checkmate" : game.isStalemate() ? "Stalemate" : "Draw"}</h2>
+            <p id="result-description" className="result-text">{gameStatus}</p>
             {winner && <p className="winner-text">Winner: {winner}</p>}
 
             {!analysis && !isAnalyzing && (
-              <button className="ghost-btn" style={{ margin: '15px 0' }} onClick={runAnalysis}>
-                🔍 Analyze Game
+              <button className="ghost-btn" style={{ margin: '15px 0' }} onClick={() => void runAnalysis()}>
+                Analyze Game (CPL)
               </button>
             )}
 
-            {isAnalyzing && <p className="analyzing-text">Analyzing moves...</p>}
+            {isAnalyzing && (
+              <div className="analysis-progress" role="status" aria-live="polite">
+                <p className="analyzing-text">
+                  Analyzing move {analysisProgress?.completed ?? 0} / {analysisProgress?.total ?? moves.length}
+                  {analysisProgress?.currentMoveSan ? ` (${analysisProgress.currentMoveSan})` : ""}...
+                </p>
+                <button className="ghost-btn danger" onClick={cancelAnalysis}>
+                  Cancel Analysis
+                </button>
+              </div>
+            )}
 
             {analysis && (
               <div className="analysis-summary">
                 <div className="analysis-row">
                   <div className="accuracy-box white">
-                    <span className="accuracy-val">{analysis.whiteAccuracy}%</span>
-                    <span className="accuracy-label">White Accuracy</span>
+                    <span className="accuracy-val">
+                      {analysis.whiteAcpl !== null ? `${analysis.whiteAcpl}` : "—"}
+                    </span>
+                    <span className="accuracy-label">White Avg CP Loss</span>
                   </div>
                   <div className="accuracy-box black">
-                    <span className="accuracy-val">{analysis.blackAccuracy}%</span>
-                    <span className="accuracy-label">Black Accuracy</span>
+                    <span className="accuracy-val">
+                      {analysis.blackAcpl !== null ? `${analysis.blackAcpl}` : "—"}
+                    </span>
+                    <span className="accuracy-label">Black Avg CP Loss</span>
                   </div>
                 </div>
                 <div className="stats-grid">
                   <div className="stat-item blunder">
-                    <span>{analysis.whiteBlunders} / {analysis.blackBlunders}</span>
+                    <span>{analysis.whiteCounts.blunder} / {analysis.blackCounts.blunder}</span>
                     <label>Blunders</label>
                   </div>
                   <div className="stat-item mistake">
-                    <span>{analysis.whiteMistakes} / {analysis.blackMistakes}</span>
+                    <span>{analysis.whiteCounts.mistake} / {analysis.blackCounts.mistake}</span>
                     <label>Mistakes</label>
                   </div>
+                  <div className="stat-item">
+                    <span>{analysis.whiteCounts.inaccuracy} / {analysis.blackCounts.inaccuracy}</span>
+                    <label>Inaccuracies</label>
+                  </div>
+                  <div className="stat-item">
+                    <span>{analysis.whiteCounts.best} / {analysis.blackCounts.best}</span>
+                    <label>Best Moves</label>
+                  </div>
                 </div>
+                {(() => {
+                  const keyMoments = analysis.moves
+                    .filter((m) => m.classification === "blunder" || m.classification === "mistake" || m.classification === "inaccuracy")
+                    .sort((a, b) => b.centipawnLoss - a.centipawnLoss)
+                    .slice(0, 5);
+                  if (!keyMoments.length) {
+                    return <p className="analysis-note">No significant mistakes detected at depth {analysis.engineDepth}.</p>;
+                  }
+                  return (
+                    <div className="analysis-moments">
+                      <p className="analysis-moments-title">Key moments (White / Black CPL)</p>
+                      <ul>
+                        {keyMoments.map((m) => (
+                          <li key={m.ply}>
+                            <strong>{m.moveNumber}{m.color === "w" ? "." : "..."} {m.san}</strong>{" "}
+                            <span className={`cpl-tag cpl-${m.classification}`}>{m.classification}</span>{" "}
+                            <span>({formatEngineScore(m.evalBefore)} &rarr; {formatEngineScore(m.evalAfter)})</span>
+                            <div className="analysis-explanation">{m.explanation}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+                <p className="analysis-note">{analysis.disclaimer}</p>
               </div>
             )}
 
+            {controlPrompt && <div className="handsfree-confirm" role="status">
+              <p>{controlPrompt}</p>
+              <div className="assistance-actions">
+                <button className="ghost-btn" onClick={() => confirmControl(true)}>Yes, confirm</button>
+                <button className="ghost-btn" onClick={() => confirmControl(false)}>Cancel</button>
+              </div>
+            </div>}
             <div className="modal-actions">
               <button className="primary-btn" onClick={handleNewGame}>
                 New Game
               </button>
-              <button className="ghost-btn" onClick={() => setShowModal(false)} style={{ width: '100%', justifyContent: 'center' }}>
-                Back
+              <button className="ghost-btn" onClick={closeResult} style={{ width: '100%', justifyContent: 'center' }}>
+                Back to Board
               </button>
             </div>
           </div>
@@ -367,28 +1259,44 @@ const App: React.FC = () => {
       <div className="app-shell">
         <header className="app-header">
           <div>
-            <h1 className="app-title">Vocal chess</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="app-title game-mode-heading" aria-label={`Vocal Chess, ${modeConfig.title}`}>Vocal chess</h1>
+            <div className="game-mode-label">
+              <span className="game-mode-dot" aria-hidden="true" />
+              {modeConfig.title}
+            </div>
             <p className="app-subtitle">Play chess. Make your moves.</p>
           </div>
           <div className="header-actions">
-            <Link to="/" className="ghost-btn back-btn">
-              <span className="back-arrow">←</span>
-              Back to Home
+            <Link to="/modes" className="ghost-btn back-btn" onClick={confirmLeaveGame("/modes")}>
+              <span className="back-arrow" aria-hidden="true">←</span>
+              Change Mode
             </Link>
+            <Link to="/" className="ghost-btn" onClick={confirmLeaveGame("/")}>Home</Link>
             <button className="ghost-btn" onClick={handleNewGame}>
               New Game
             </button>
-            <button className="ghost-btn" onClick={handleUndo} disabled={!moves.length || isGameOver}>
+            <button className="ghost-btn" aria-pressed={paused} onClick={() => setGamePaused(!paused)}>
+              {paused ? "Resume Game" : "Pause Game"}
+            </button>
+            <button className="ghost-btn" onClick={handleUndo} disabled={!moves.length}>
               Undo
+            </button>
+            <button className="ghost-btn" onClick={() => setAnimations(value => !value)} aria-pressed={animations}>
+              Animations: {animations ? "On" : "Off"}
             </button>
             <button className="ghost-btn" onClick={toggleFullscreen}>
               ⛶ Fullscreen
             </button>
             <button
+              className="ghost-btn"
+              onClick={() => changePlayerColor(playerColor === "w" ? "b" : "w")}
+              aria-label={`Play as ${playerColor === "w" ? "Black" : "White"}. Currently playing as ${playerColor === "w" ? "White" : "Black"}.`}
+            >
+              Side: {playerColor === "w" ? "White" : "Black"}
+            </button>
+            <button
               className={["ghost-btn", isAiMode ? "active-toggle" : ""].join(" ")}
-              onClick={() => {
-                setIsAiMode(!isAiMode);
-              }}
+              onClick={() => setOpponent(!isAiMode)}
               style={{
                 background: isAiMode ? "var(--accent)" : "transparent",
                 borderColor: isAiMode ? "var(--accent)" : "rgba(148, 163, 184, 0.4)"
@@ -399,38 +1307,134 @@ const App: React.FC = () => {
           </div>
         </header>
 
-        <main className="app-main">
+        <main id="main-content" className="app-main" tabIndex={-1}>
           <section className="board-section">
-            <div className="card">
-              <div className="card-header">
-                <span className="card-title">Board</span>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  {isAiThinking && <span className="badge" style={{ background: 'var(--accent)', animation: 'pulse 1s infinite' }}>AI Thinking...</span>}
-                  <span className="badge">{gameStatus}</span>
+            {savedRecord && moves.length === 0 && (
+              <div className="saved-game-banner" role="status">
+                <span>
+                  Unfinished game found ({savedRecord.moveCount} moves, {GAME_MODES[savedRecord.mode].title} mode).
+                </span>
+                <div className="assistance-actions">
+                  <button className="ghost-btn" onClick={() => handleRestoreSaved(savedRecord)}>Restore Game</button>
+                  <button className="ghost-btn danger" onClick={discardSavedGame}>Discard</button>
                 </div>
               </div>
-              <ChessBoard fen={fen} onMove={handleSquareClick} lastMoveSquares={lastMoveSquares} animatingSquare={animatingSquare} />
+            )}
+            {engineError && (
+              <p className="assistance-output" role="status">{engineError}</p>
+            )}
+            <div className={`card board-event-card ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
+              {game.isCheck() && !isGameOver && (
+                <div className="check-banner" key={fen} role="status">
+                  <span aria-hidden="true" className="check-banner-icon">♔</span>
+                  <strong>CHECK</strong>
+                  <span>{game.turn() === "w" ? "White" : "Black"} king is under attack</span>
+                </div>
+              )}
+              <div className="card-header">
+                <span className="card-title">Board</span>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {paused && <span className="badge pause-status" role="status">Game paused</span>}
+                  {isAiMode && (
+                    <span className="badge" title="Active chess engine backend">
+                      {ENGINE_BACKEND_LABELS[engineBackend]}
+                    </span>
+                  )}
+                  {isAiThinking && <span className="badge" style={{ background: 'var(--accent)', animation: 'pulse 1s infinite' }}>AI Thinking...</span>}
+                  <span className="badge" aria-live="polite">{gameStatus}</span>
+                </div>
+              </div>
+              <ChessBoard fen={fen} onMove={handleSquareClick} lastMoveSquares={lastMoveSquares}
+                animatingSquare={animatingSquare} motionMove={motionMove} checkedSquare={checkedSquare}
+                animations={animations}
+                orientation={playerColor}
+                showLegalMoves={beginnerMode && legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
+                hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null} />
             </div>
 
 
           </section>
 
           <section className="side-section">
-            <VoiceController
-              onMove={handleVoiceMove}
-              onNewGame={handleNewGame}
-              onUndo={handleUndo}
-              onReadHistory={handleReadHistory}
-              status={voiceStatus}
-              setStatus={setVoiceStatus}
-              setLastCommand={setLastCommand}
-            />
-            {lastCommand && (
-              <div className="last-command">
-                <span className="label">Groq Heard:</span>
-                <span className="value">"{lastCommand}"</span>
+            {handsFreeMode && (
+              <section className="card handsfree-card" aria-labelledby="handsfree-title">
+                <h2 id="handsfree-title" className="card-title">Hands-free controls</h2>
+                <p>Speak a move or a game command. The microphone stays connected while changing pages.</p>
+                <div className="handsfree-command-list">
+                  <span>Play computer</span><span>Play with a friend</span>
+                  <span>Pause game</span><span>Resume game</span>
+                  <span>Undo last move</span><span>Restart game</span>
+                  <span>Change mode</span><span>Go home</span>
+                  <span>Analyze game</span><span>Help</span>
+                </div>
+                <button className="ghost-btn" onClick={() => sayAssistance(CONTROL_HELP)}>Read control commands</button>
+                {controlPrompt && <div className="handsfree-confirm" role="status">
+                  <p>{controlPrompt}</p>
+                  <div className="assistance-actions">
+                    <button className="ghost-btn" onClick={() => confirmControl(true)}>Yes, confirm</button>
+                    <button className="ghost-btn" onClick={() => confirmControl(false)}>Cancel</button>
+                  </div>
+                </div>}
+              </section>
+            )}
+            {!handsFreeMode && controlPrompt && (
+              <div className="handsfree-confirm" role="status">
+                <p>{controlPrompt}</p>
+                <div className="assistance-actions">
+                  <button className="ghost-btn" onClick={() => confirmControl(true)}>Yes, confirm</button>
+                  <button className="ghost-btn" onClick={() => confirmControl(false)}>Cancel</button>
+                </div>
               </div>
             )}
+            {!accessibleMode && assistanceText && <p className="assistance-output" role="status">{assistanceText}</p>}
+            {accessibleMode && (
+              <section className="card assistance-card" aria-labelledby="assistance-title">
+                <div className="card-header">
+                  <h2 id="assistance-title" className="card-title">Voice assistance</h2>
+                </div>
+                <p className="assistance-description">Ask about the current position without making a move. Tab to the board, use arrow keys to explore, and Enter to select a square.</p>
+                <label className="assistance-toggle">
+                  <input type="checkbox" checked={announceMoves} onChange={event => setAnnounceMoves(event.target.checked)} />
+                  Announce every move and game status
+                </label>
+                <div className="assistance-actions">
+                  <button className="ghost-btn" onClick={() => sayAssistance(answerAssistance(game, { kind: "board" }, isAiMode ? playerColor : game.turn()))}>Describe board</button>
+                  <button className="ghost-btn" onClick={() => sayAssistance(answerAssistance(game, { kind: "last" }, isAiMode ? playerColor : game.turn()))}>Last move</button>
+                  <button className="ghost-btn" onClick={() => sayAssistance(handsFreeMode ? CONTROL_HELP : answerAssistance(game, { kind: "help" }, isAiMode ? playerColor : game.turn()))}>Voice help</button>
+                  <button className="ghost-btn" onClick={() => window.speechSynthesis?.cancel()}>Stop speech</button>
+                </div>
+                <p className="assistance-output" role="status">{assistanceText || "Try saying: What is on E four?"}</p>
+              </section>
+            )}
+            {pipelineResult && (
+              <div className="pipeline-panel">
+                <div className="pipeline-step"><span className="label">Raw:</span> "{pipelineResult.rawTranscript}"</div>
+                <div className="pipeline-step"><span className="label">Norm:</span> "{pipelineResult.normalizedCommand}"</div>
+                <div className="pipeline-step"><span className="label">Parsed:</span> {pipelineResult.parsedStr}</div>
+                <div className={`pipeline-feedback ${pipelineResult.action === 'error' ? 'error' : ''}`}>
+                  {pipelineResult.interpretationFeedback}
+                </div>
+              </div>
+            )}
+            {ambiguousChoices.length > 0 && (
+              <div className="ambiguity-panel">
+                <p className="ambiguity-title">Confirm the intended move:</p>
+                <div className="ambiguity-options">
+                  {ambiguousChoices.map((m, i) => (
+                    <button key={moveKey(m)} onClick={() => executeClarification(m)} className="ghost-btn primary-bordered">
+                      {i + 1}. {m.san} ({m.from} &rarr; {m.to})
+                    </button>
+                  ))}
+                  <button onClick={clearClarification} className="ghost-btn danger">Cancel</button>
+                </div>
+              </div>
+            )}
+            {beginnerMode && <BeginnerPanel
+              difficulty={difficulty} onDifficulty={setDifficulty}
+              hints={hintsEnabled} onHints={updateHints}
+              legal={legalHighlights} onLegal={setLegalHighlights}
+              feedback={coachFeedback} messages={coachMessages} onAsk={askCoach}
+            />}
             <div className="card moves-card">
               <div className="card-header">
                 <span className="card-title">Moves</span>
@@ -470,8 +1474,107 @@ const App: React.FC = () => {
                 )}
               </div>
             </div>
+            <section className="card pgn-card" aria-labelledby="pgn-heading">
+              <div className="card-header">
+                <h2 id="pgn-heading" className="card-title">PGN &amp; Saved Game</h2>
+              </div>
+              <div className="assistance-actions">
+                <button className="ghost-btn" disabled={!moves.length} onClick={() => { downloadPgn(); setPgnStatus("PGN downloaded."); }}>
+                  Download PGN
+                </button>
+                <button className="ghost-btn" disabled={!moves.length} onClick={() => void handleCopyPgn()}>
+                  Copy PGN
+                </button>
+              </div>
+              <textarea
+                className="pgn-textarea"
+                aria-label="Paste PGN to import"
+                placeholder="Paste PGN text here to import a game..."
+                rows={3}
+                value={pgnInput}
+                onChange={(e) => setPgnInput(e.target.value)}
+              />
+              <div className="assistance-actions">
+                <button className="ghost-btn" disabled={!pgnInput.trim()} onClick={handleImportSubmit}>
+                  Import PGN
+                </button>
+              </div>
+              {pgnStatus && <p className="pgn-status" role="status">{pgnStatus}</p>}
+            </section>
+            <LearningPracticePanel
+              profile={learningProfile}
+              exercise={activeExercise}
+              intelligenceMode={intelligenceMode}
+              providerStatus={providerStatus}
+              isAgentBusy={isAgentBusy}
+              onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
+              onCancelAgent={cancelAgent}
+              onToggleEnabled={(enabled) => {
+                const next = { ...learningProfile, enabled };
+                setLearningProfile(next);
+                saveLearningProfile(next);
+              }}
+              onRequestReset={() => setPendingResetLearning(true)}
+              onStartPractice={() => setActiveExercise(selectNextExercise(learningProfile))}
+              onCompleteExercise={(ex) => {
+                const next = recordExerciseCompleted(learningProfile, ex.id);
+                setLearningProfile(next);
+                saveLearningProfile(next);
+              }}
+            />
           </section>
         </main>
+
+        <PromotionDialog
+          open={pendingPromotion !== null}
+          color={pendingPromotion?.color ?? "w"}
+          from={pendingPromotion?.from ?? ""}
+          to={pendingPromotion?.to ?? ""}
+          onSelect={handleSelectPromotion}
+          onCancel={() => setPendingPromotion(null)}
+        />
+
+        <ConfirmDialog
+          open={pendingResetLearning}
+          title="Reset learning history?"
+          description="This clears your local game counts, mistakes, opening habits, and completed practice exercises."
+          confirmLabel="Reset history"
+          cancelLabel="Cancel"
+          onConfirm={() => {
+            setPendingResetLearning(false);
+            setLearningProfile(resetLearningProfile());
+            setActiveExercise(null);
+          }}
+          onCancel={() => setPendingResetLearning(false)}
+        />
+
+        <ConfirmDialog
+          open={pendingLeaveTarget !== null}
+          title="Leave current game?"
+          description="Your unfinished game is saved locally and can be restored when you return."
+          confirmLabel="Leave game"
+          cancelLabel="Stay"
+          onConfirm={() => {
+            const target = pendingLeaveTarget;
+            setPendingLeaveTarget(null);
+            if (target) navigate(target);
+          }}
+          onCancel={() => setPendingLeaveTarget(null)}
+        />
+
+        <ConfirmDialog
+          open={pendingImportPgn !== null}
+          title="Replace current game?"
+          description={`Importing this PGN (${pendingImportPgn?.moveCount ?? 0} moves) will overwrite your current board position.`}
+          confirmLabel="Import & replace"
+          cancelLabel="Cancel"
+          onConfirm={() => {
+            const item = pendingImportPgn;
+            setPendingImportPgn(null);
+            if (item) loadPgnIntoGame(item.pgn, "Imported PGN");
+          }}
+          onCancel={() => setPendingImportPgn(null)}
+        />
 
         <footer className="app-footer">
           <span>Built for chess in a dark, minimal UI.</span>

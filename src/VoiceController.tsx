@@ -1,419 +1,1156 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  buildAudioConstraints,
+  computeRms,
+  createAdaptiveVad,
+  extensionForMime,
+  selectSupportedMimeType,
+} from "./audioVad";
 
-export type VoiceStatus = "idle" | "listening" | "processing" | "error";
+import {
+  MAX_TTS_GUARD_MS,
+  getActiveNarrationId,
+} from "./speech";
+import type {
+  NarrationEventDetail,
+  SpeechAlternative,
+  VoiceProvider,
+  VoiceStatus,
+} from "./speech";
+
+const TTS_TAIL_COOLDOWN_MS = 550;
+const HIGHPASS_CUTOFF_HZ = 85;
+const VOSK_CONNECT_TIMEOUT_MS = 8000;
+const MAX_GROQ_CONSECUTIVE_FAILURES = 3;
+const MAX_BROWSER_RESTARTS = 5;
+
+const requestMicStream = async (
+  includeMono: boolean
+): Promise<MediaStream> => {
+  const supported =
+    typeof navigator.mediaDevices?.getSupportedConstraints === "function"
+      ? navigator.mediaDevices.getSupportedConstraints()
+      : undefined;
+
+  const preferred: MediaStreamConstraints = {
+    audio: buildAudioConstraints(supported, includeMono),
+  };
+
+  try {
+    return await navigator.mediaDevices.getUserMedia(preferred);
+  } catch (error: any) {
+    if (
+      error?.name === "OverconstrainedError" ||
+      error?.name === "TypeError"
+    ) {
+      return navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    throw error;
+  }
+};
+
+const connectHighPassFilter = (
+  context: AudioContext,
+  source: MediaStreamAudioSourceNode
+): AudioNode => {
+  if (typeof context.createBiquadFilter !== "function") {
+    return source;
+  }
+  const filter = context.createBiquadFilter();
+  filter.type = "highpass";
+  filter.frequency.value = HIGHPASS_CUTOFF_HZ;
+  filter.Q.value = 0.707;
+  source.connect(filter);
+  return filter;
+};
 
 interface VoiceControllerProps {
-  onMove: (move: string | { from: string; to: string }) => void;
-  onNewGame: () => void;
-  onUndo: () => void;
-  onReadHistory?: () => void;
+  onTranscript: (
+    transcript: string,
+    alternatives?: SpeechAlternative[]
+  ) => void;
   status: VoiceStatus;
   setStatus: (s: VoiceStatus) => void;
-  setLastCommand: (cmd: string) => void;
+  onProviderChange?: (provider: VoiceProvider) => void;
 }
 
-const VOICE_COMMANDS: Record<string, string> = {
-  "new game": "newgame",
-  "new": "newgame",
-  "start": "newgame",
-  "undo": "undo",
-  "take back": "undo",
-  "back": "undo",
-  "history": "history",
-  "last moves": "history",
-  "read moves": "history",
-  "what happened": "history",
-};
-
-const normalizeSquare = (input: string): string | null => {
-  if (!input) return null;
-  let cleaned = input.toLowerCase().trim();
-  
-  // Common misrecognitions by whisper
-  const exactReplacements: Record<string, string> = {
-    "before": "b4", "c for": "c4",
-    "before1": "b1", "before2": "b2", "before3": "b3", "before4": "b4", "before5": "b5", "before6": "b6", "before7": "b7", "before8": "b8",
-    "see1": "c1", "see2": "c2", "see3": "c3", "see4": "c4", "see5": "c5", "see6": "c6", "see7": "c7", "see8": "c8",
-    "deep1": "d1", "deep2": "d2", "deep3": "d3", "deep4": "d4", "deep5": "d5", "deep6": "d6", "deep7": "d7", "deep8": "d8",
-    "day1": "d1", "day2": "d2", "day3": "d3", "day4": "d4", "day5": "d5", "day6": "d6", "day7": "d7", "day8": "d8",
-    "ea1": "e1", "ea2": "e2", "ea3": "e3", "ea4": "e4", "ea5": "e5", "ea6": "e6", "ea7": "e7", "ea8": "e8",
-    "hey1": "a1", "hey2": "a2", "hey3": "a3", "hey4": "a4", "hey5": "a5", "hey6": "a6", "hey7": "a7", "hey8": "a8",
-  };
-  
-  if (exactReplacements[cleaned]) cleaned = exactReplacements[cleaned];
-
-  cleaned = cleaned.replace(/\b(see|sea)\b/g, "c")
-                   .replace(/\b(bee|be)\b/g, "b")
-                   .replace(/\b(ay)\b/g, "a")
-                   .replace(/\b(dee|tea|day)\b/g, "d")
-                   .replace(/\b(ee)\b/g, "e")
-                   .replace(/\b(ef)\b/g, "f")
-                   .replace(/\b(gee)\b/g, "g")
-                   .replace(/\b(ache|each|age)\b/g, "h")
-                   .replace(/\b(won|one)\b/g, "1")
-                   .replace(/\b(to|too|two)\b/g, "2")
-                   .replace(/\b(tree|three)\b/g, "3")
-                   .replace(/\b(for|four)\b/g, "4")
-                   .replace(/\b(ate|eight)\b/g, "8");
-
-  cleaned = cleaned.replace(/\s+/g, "");
-
-  if (/^[a-h][1-8]$/.test(cleaned)) return cleaned;
-  return null;
-};
-
-const parseVoiceCommand = (transcript: string): string | { from: string; to: string } | null => {
-  let lowerTranscript = transcript.toLowerCase().trim();
-  
-  // Normalize piece terms for accuracy
-  lowerTranscript = lowerTranscript
-    .replace(/\b(night|nite|light|right|knights|knife)\b/g, "knight")
-    .replace(/\b(bish|shop|vishop|fish up|bishops)\b/g, "bishop")
-    .replace(/\b(rock|look|book|hook|root|rooks|brook|crook|room|rug)\b/g, "rook")
-    .replace(/\b(wean|green|quin|twin|screen|queens|clean|cream|win|quinn)\b/g, "queen")
-    .replace(/\b(ping|ring|thing|kin|kings|bring|sing|kink)\b/g, "king")
-    .replace(/\b(pon|pan|spawn|porn|prom|palm|pawns|pond|bond|pound)\b/g, "pawn");
-
-  // Check for global commands
-  for (const [command, action] of Object.entries(VOICE_COMMANDS)) {
-    if (lowerTranscript.includes(command)) return action;
-  }
-  
-  let cleaned = lowerTranscript
-    .replace(/\b(pawn|knight|bishop|rook|queen|king|to|move|go|from)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-    
-  // Match "e2 to e4" or "e2 2 e4"
-  const toPattern = /(\w\d)\s*(?:to|2)\s*(\w\d)/i;
-  const match = cleaned.match(toPattern);
-  if (match) {
-    const from = normalizeSquare(match[1]);
-    const to = normalizeSquare(match[2]);
-    if (from && to) return { from, to };
-  }
-  
-  // Match just 2 squares said together "e2 e4"
-  const squares = cleaned.match(/(\w\d)/g);
-  if (squares && squares.length >= 2) {
-    const from = normalizeSquare(squares[0]);
-    const to = normalizeSquare(squares[1]);
-    if (from && to) return { from, to };
-  }
-  
-  // Match algebraic standard SAN: "Nf3"
-  if (/^[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8][+#]?$/i.test(cleaned.replace(/\s/g, ""))) {
-    return cleaned.replace(/\s/g, "");
-  }
-  
-  // Return the original lowercase transcript for Game.tsx to parse naturally
-  return lowerTranscript;
-};
-
 const VoiceController: React.FC<VoiceControllerProps> = ({
-  onMove,
-  onNewGame,
-  onUndo,
-  onReadHistory,
+  onTranscript,
   status,
   setStatus,
-  setLastCommand,
+  onProviderChange,
 }) => {
-  const apiKey = import.meta.env.VITE_GROQ_API_KEY || "";
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  
-  // VAD Refs
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
-  const isSpeakingRef = useRef<boolean>(false);
-  const silenceCounterRef = useRef<number>(0);
-  const totalFramesRef = useRef<number>(0);
-  const streamRef = useRef<MediaStream | null>(null);
-  
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const transcriptRef = useRef(onTranscript);
+  const statusRef = useRef(setStatus);
+  const providerRef = useRef(onProviderChange);
+  const cooldownRef = useRef(0);
 
-  const resetVADState = () => {
-    isSpeakingRef.current = false;
-    silenceCounterRef.current = 0;
-    totalFramesRef.current = 0;
-    audioChunksRef.current = [];
+  const [message, setMessage] = useState("");
+  const [active, setActive] = useState(false);
+  const [provider, setProvider] = useState<VoiceProvider>("none");
+
+  transcriptRef.current = onTranscript;
+  statusRef.current = setStatus;
+  providerRef.current = onProviderChange;
+
+  const setActiveProvider = (next: VoiceProvider) => {
+    setProvider(next);
+    providerRef.current?.(next);
   };
-
-  const stopAll = useCallback(() => {
-    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      // Prevent it from sending by clearing the onstop
-      mediaRecorderRef.current.onstop = null;
-      mediaRecorderRef.current.stop();
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-    analyserRef.current = null;
-    setStatus("idle");
-  }, [setStatus]);
 
   useEffect(() => {
-    return () => stopAll(); // Cleanup on unmount
-  }, [stopAll]);
+    return () => {
+      stopRef.current?.();
+    };
+  }, []);
 
-  const startListening = useCallback(async () => {
-    if (!apiKey) {
-      alert("Please add VITE_GROQ_API_KEY to your .env file!");
-      return;
-    }
+  const startListening = () => {
+    if (stopRef.current) return;
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      audioCtxRef.current = audioCtx;
-      
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.minDecibels = -70; // Adjust sensitivity
-      source.connect(analyser);
-      analyserRef.current = analyser;
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    let recordStream: MediaStream | null = null;
+    let audioContext: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let recorder: MediaRecorder | null = null;
+    let recognition: any = null;
+    let request: AbortController | null = null;
+    let timer: number | undefined;
+    let frame: number | undefined;
+    let browserFailed = false;
+    let groqExhausted = false;
+    let failures = 0;
+    let rateLimitHits = 0;
+    let rapidBrowserExits = 0;
+    let noiseFloor: number | undefined;
 
-      startRecordingChunk(stream);
-      setStatus("listening");
-      monitorAudio();
-      
-    } catch (err) {
-      console.error("Error accessing mic:", err);
-      setStatus("error");
-      setTimeout(() => setStatus("idle"), 3000);
-    }
-  }, [apiKey]);
+    // Vosk is tried only on the local development site.
+    let socket: WebSocket | null = null;
+    let pcmNode: AudioWorkletNode | null = null;
+    let silentOutput: GainNode | null = null;
+    let voskTimeout: number | undefined;
+    let voskReady = false;
+    let voskPaused = false;
+    let resetPending = false;
+    let resumeAfter = 0;
+    let narrationEpoch = 0;
+    let narrationDeadline = 0;
+    let narrationTailUntil = 0;
+    let wasSpeaking = false;
 
-  const startRecordingChunk = (stream: MediaStream) => {
-    resetVADState();
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-    mediaRecorderRef.current = mediaRecorder;
+    const localHost =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
 
-    mediaRecorder.ondataavailable = (event) => {
-      if (event.data.size > 0) audioChunksRef.current.push(event.data);
+    const releaseVosk = () => {
+      window.clearTimeout(voskTimeout);
+      voskReady = false;
+      voskPaused = false;
+      resetPending = false;
+      if (pcmNode) {
+        pcmNode.port.onmessage = null;
+        pcmNode.disconnect();
+        pcmNode = null;
+      }
+      silentOutput?.disconnect();
+      silentOutput = null;
+      if (socket) {
+        const oldSocket = socket;
+        socket = null;
+        oldSocket.onopen = null;
+        oldSocket.onmessage = null;
+        oldSocket.onerror = null;
+        oldSocket.onclose = null;
+        oldSocket.close();
+      }
     };
 
-    mediaRecorder.onstop = async () => {
-      if (!streamRef.current) return;
+    const update = (state: VoiceStatus, text: string) => {
+      if (cancelled) return;
+      statusRef.current(state);
+      setMessage(text);
+    };
 
-      // If we stopped but user wasn't really speaking, just restart immediately
-      if (!isSpeakingRef.current) {
-        startRecordingChunk(stream);
-        monitorAudio();
+    const isNarrating = () => {
+      const now = performance.now();
+      if (now < narrationTailUntil) return true;
+
+      const synthSpeaking =
+        "speechSynthesis" in window &&
+        (window.speechSynthesis.speaking ||
+          window.speechSynthesis.pending);
+
+      if (synthSpeaking) {
+        // Guard against stuck speechSynthesis engines that never emit onend.
+        if (narrationDeadline > 0 && now > narrationDeadline) {
+          narrationDeadline = 0;
+          wasSpeaking = false;
+          return false;
+        }
+        wasSpeaking = true;
+        return true;
+      }
+
+      if (wasSpeaking) {
+        wasSpeaking = false;
+        narrationDeadline = 0;
+        narrationTailUntil = Math.max(
+          narrationTailUntil,
+          now + TTS_TAIL_COOLDOWN_MS
+        );
+        return true;
+      }
+
+      return false;
+    };
+
+    const schedule = (fn: () => void, delay: number) => {
+      window.clearTimeout(timer);
+
+      timer = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, delay);
+    };
+
+    const discardRecording = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+
+      if (recorder) {
+        recorder.onstop = null;
+        if (recorder.state !== "inactive") recorder.stop();
+        recorder = null;
+      }
+    };
+
+    const releaseCapture = () => {
+      releaseVosk();
+      discardRecording();
+
+      recordStream = null;
+      stream?.getTracks().forEach(track => track.stop());
+      stream = null;
+
+      audioContext?.close().catch(() => { });
+      audioContext = null;
+      analyser = null;
+    };
+
+    const cleanup = () => {
+      cancelled = true;
+
+      window.clearTimeout(timer);
+      request?.abort();
+
+      if (recognition) {
+        recognition.onend = null;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.abort();
+        recognition = null;
+      }
+
+      releaseCapture();
+
+      window.removeEventListener(
+        "vocal-chess-narration",
+        pauseForNarration
+      );
+
+      stopRef.current = null;
+    };
+
+    const finish = (error: string) => {
+      cleanup();
+      setActive(false);
+      setActiveProvider("none");
+      statusRef.current("error");
+      setMessage(error);
+    };
+
+    const pauseForNarration = (event: Event) => {
+      if (cancelled) return;
+
+      const detail = (event as CustomEvent<NarrationEventDetail>)?.detail;
+      const now = performance.now();
+
+      if (detail?.phase === "end") {
+        // Ignore end events emitted by a cancelled/superseded utterance.
+        if (detail.id !== undefined && detail.id !== getActiveNarrationId()) {
+          return;
+        }
+        wasSpeaking = false;
+        narrationDeadline = 0;
+        narrationTailUntil = Math.max(
+          narrationTailUntil,
+          now + TTS_TAIL_COOLDOWN_MS
+        );
+        resumeAfter = Math.max(resumeAfter, narrationTailUntil);
         return;
       }
 
-      setStatus("processing");
-      const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+      narrationEpoch++;
+      wasSpeaking = true;
+      const guardMs = Number.isFinite(detail?.maxDurationMs)
+        ? Math.min(MAX_TTS_GUARD_MS, Math.max(2000, detail!.maxDurationMs!))
+        : MAX_TTS_GUARD_MS;
+      narrationDeadline = now + guardMs;
+      narrationTailUntil = Math.max(
+        narrationTailUntil,
+        now + TTS_TAIL_COOLDOWN_MS
+      );
 
-      const formData = new FormData();
-      formData.append("file", audioBlob, "audio.webm");
-      formData.append("model", "whisper-large-v3-turbo");
-      formData.append("response_format", "json");
-      formData.append("language", "en");
-      formData.append("prompt", "Chess moves: e4, e2 to e4, knight to f3, pawn takes d5, queen d4, bishop c4, rook e1, castle kingside, castle queenside, O-O, O-O-O, check, checkmate, en passant, promote to queen, resign, draw, a1, b2, c3, d4, e5, f6, g7, h8, captures, undo, new game, history, last moves, what happened."); 
+      if (socket) {
+        // Drop audio and already queued recognition results during TTS.
+        voskPaused = true;
+        resumeAfter = Math.max(resumeAfter, now + TTS_TAIL_COOLDOWN_MS);
+      } else if (recognition) {
+        recognition.abort();
+      } else if (recorder) {
+        discardRecording();
+        schedule(startChunk, TTS_TAIL_COOLDOWN_MS);
+      }
+    };
+
+    const waitForGroq = () => {
+      releaseCapture();
+
+      if (groqExhausted) {
+        finish("Voice recognition unavailable. Click the mic to retry.");
+        return;
+      }
+
+      if (Date.now() >= cooldownRef.current) {
+        void startGroq();
+        return;
+      }
+
+      setActiveProvider("groq");
+
+      const remaining = Math.max(
+        0,
+        cooldownRef.current - Date.now()
+      );
+
+      update(
+        "processing",
+        `Voice service cooling down: ${Math.ceil(
+          remaining / 1000
+        )} seconds`
+      );
+
+      schedule(() => {
+        if (Date.now() < cooldownRef.current) {
+          waitForGroq();
+        } else {
+          void startGroq();
+        }
+      }, 1000);
+    };
+
+    const fallback = () => {
+      releaseCapture();
+
+      const browser = window as any;
+      const SpeechRecognition =
+        browser.SpeechRecognition ||
+        browser.webkitSpeechRecognition;
+
+      if (!SpeechRecognition || browserFailed) {
+        waitForGroq();
+        return;
+      }
+
+      if (isNarrating()) {
+        schedule(fallback, 150);
+        return;
+      }
 
       try {
-        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${apiKey}` },
-          body: formData,
-        });
+        const recognizer = new SpeechRecognition();
 
-        if (!res.ok) throw new Error("Groq API Error");
+        recognition = recognizer;
+        recognizer.lang = "en-IN";
+        recognizer.continuous = false;
+        recognizer.interimResults = false;
+        recognizer.maxAlternatives = 5;
 
-        const data = await res.json();
-        const transcript = data.text.trim();
-        if (transcript) setLastCommand(transcript);
+        let delivered = false;
+        const sessionStartedAt = performance.now();
 
-        const command = parseVoiceCommand(transcript);
-        if (command) {
-          if (typeof command === "string") {
-            if (command === "newgame") onNewGame();
-            else if (command === "undo") onUndo();
-            else if (command === "history" && onReadHistory) onReadHistory();
-            else onMove(command);
-          } else {
-            onMove(command);
+        recognizer.onresult = (event: any) => {
+          if (cancelled || delivered || isNarrating()) return;
+
+          const result = event.results[event.resultIndex ?? 0];
+
+          if (!result?.isFinal) return;
+
+          const alternatives: SpeechAlternative[] = Array.from(
+            result as ArrayLike<{ transcript: string; confidence: number }>
+          )
+            .map(value => ({
+              transcript: value.transcript.trim(),
+              confidence: value.confidence,
+            }))
+            .filter(value => value.transcript.length > 0);
+
+          if (alternatives.length === 0) return;
+
+          // Serialize so saved console logs contain actual words.
+          // Keep transcription diagnostics on the local development site.
+          if (localHost) {
+            console.log(
+              "Speech alternatives:",
+              JSON.stringify(alternatives)
+            );
           }
-        }
 
-        if (!streamRef.current) return;
-        // Keep listening naturally after processing a move
-        setStatus("listening");
-        startRecordingChunk(streamRef.current);
-        monitorAudio();
-      } catch (error) {
-        console.error(error);
-        if (!streamRef.current) return;
-        setStatus("error");
-        setLastCommand("Error connecting to Groq!");
-        setTimeout(() => {
-            if (!streamRef.current) return;
-            setStatus("listening");
-            startRecordingChunk(streamRef.current);
-            monitorAudio();
-        }, 3000);
+          rapidBrowserExits = 0;
+          delivered = true;
+
+          // Send one event with all candidates, never one per move.
+          transcriptRef.current(
+            alternatives[0].transcript,
+            alternatives
+          );
+        };
+
+        recognizer.onerror = (event: any) => {
+          if (cancelled) return;
+
+          const err = String(event?.error || "");
+          if (err === "no-speech" || err === "aborted") {
+            return;
+          }
+
+          console.warn("Browser recognition error:", err);
+
+          if (err === "not-allowed" || err === "service-not-allowed") {
+            finish("Microphone permission denied. Allow mic access and click to retry.");
+            return;
+          }
+
+          if (err === "audio-capture") {
+            finish("No microphone detected. Check your device and click to retry.");
+            return;
+          }
+
+          browserFailed = true;
+          // Do not inject an artificial delay before trying the Groq proxy when
+          // Browser Speech fails with a transient error such as "network".
+          if (err !== "network") {
+            cooldownRef.current = Math.max(
+              cooldownRef.current,
+              Date.now() + 2000
+            );
+          }
+        };
+
+        recognizer.onend = () => {
+          recognition = null;
+
+          if (cancelled) return;
+
+          if (browserFailed) {
+            waitForGroq();
+            return;
+          }
+
+          const lastedMs = performance.now() - sessionStartedAt;
+          if (delivered || lastedMs > 2000) {
+            rapidBrowserExits = 0;
+          } else {
+            rapidBrowserExits++;
+          }
+
+          if (rapidBrowserExits >= MAX_BROWSER_RESTARTS) {
+            browserFailed = true;
+            if (groqExhausted) {
+              finish("Browser speech stopped repeatedly. Click the mic to retry.");
+            } else {
+              waitForGroq();
+            }
+            return;
+          }
+
+          const restartDelay =
+            rapidBrowserExits > 1
+              ? Math.min(2000, 300 * 2 ** (rapidBrowserExits - 1))
+              : 150;
+          schedule(fallback, restartDelay);
+        };
+
+        setActiveProvider("browser");
+        update(
+          "listening",
+          "Listening through browser recognition..."
+        );
+
+        recognizer.start();
+      } catch {
+        recognition = null;
+        browserFailed = true;
+        waitForGroq();
       }
     };
 
-    mediaRecorder.start();
-  };
+    const transcribe = async (blob: Blob) => {
+      if (cancelled) return;
 
-  const monitorAudio = () => {
-    if (!analyserRef.current) return;
-    
-    // Check volume roughly 60 times a second
-    const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
-    analyserRef.current.getByteFrequencyData(dataArray);
+      update("processing", "Recognizing your move...");
 
-    let sum = 0;
-    for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-    const avgVolume = sum / dataArray.length;
-    const isSpike = avgVolume > 12;
+      const formData = new FormData();
+      const uploadExt = extensionForMime(blob.type);
+      formData.append("file", blob, `audio.${uploadExt}`);
 
-    // Draw visualizer
-    if (canvasRef.current) {
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        const numBars = 32;
-        const barWidth = canvas.width / numBars;
-        const step = Math.floor(dataArray.length / numBars);
-        
-        for (let i = 0; i < numBars; i++) {
-          const val = dataArray[i * step] || 0;
-          
-          let height = 2;
-          if (status === "listening") {
-            const normalized = Math.pow(val / 255, 1.2); // Emphasize spikes
-            height = Math.max(2, normalized * canvas.height * 0.9);
+      const controller = new AbortController();
+      request = controller;
+      const epoch = narrationEpoch;
+
+      const timeout = window.setTimeout(
+        () => controller.abort(),
+        35000
+      );
+
+      try {
+        const response = await fetch("/api/transcribe", {
+          method: "POST",
+          body: formData,
+          signal: controller.signal,
+        });
+
+        if (cancelled) return;
+
+        const rawBody = await response.text();
+        let data: any = {};
+        if (rawBody) {
+          try {
+            data = JSON.parse(rawBody);
+          } catch {
+            data = {};
           }
-          
-          const x = i * barWidth + (barWidth * 0.15);
-          const y = (canvas.height - height) / 2;
-          const w = barWidth * 0.7;
-
-          // Color logic: if idle it's gray. If listening, standard is indigo, spike adds a bright green pop
-          if (status !== "listening") {
-             ctx.fillStyle = "rgba(148, 163, 184, 0.2)";
-             ctx.shadowBlur = 0;
-          } else if (isSpike && val > 120) {
-             ctx.fillStyle = "rgba(52, 211, 153, 1)"; // Bright emerald
-             ctx.shadowColor = "rgba(16, 185, 129, 0.6)";
-             ctx.shadowBlur = 8;
-          } else {
-             ctx.fillStyle = "rgba(99, 102, 241, 0.8)"; // Indigo
-             ctx.shadowColor = "rgba(79, 70, 229, 0.4)";
-             ctx.shadowBlur = 4;
-          }
-
-          ctx.beginPath();
-          if (ctx.roundRect) {
-            ctx.roundRect(x, y, w, height, w / 2);
-          } else {
-            ctx.rect(x, y, w, height);
-          }
-          ctx.fill();
         }
-        ctx.shadowBlur = 0; // Reset shadow
+
+        if (cancelled) return;
+
+        if (response.status === 429) {
+          rateLimitHits++;
+          const seconds = Number(
+            data.retryAfter ||
+            response.headers.get("Retry-After") ||
+            60
+          );
+
+          const retry = Number.isFinite(seconds)
+            ? Math.max(1, Math.min(3600, seconds))
+            : 60;
+
+          cooldownRef.current =
+            Date.now() + retry * 1000;
+
+          if (rateLimitHits >= MAX_GROQ_CONSECUTIVE_FAILURES && browserFailed) {
+            groqExhausted = true;
+            finish("Voice service rate limit reached. Please wait and click the mic to retry.");
+            return;
+          }
+
+          fallback();
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Voice error ${response.status}`
+          );
+        }
+
+        failures = 0;
+        rateLimitHits = 0;
+
+        const text =
+          typeof data.text === "string"
+            ? data.text.trim()
+            : "";
+
+        if (text && epoch === narrationEpoch && !isNarrating()) {
+          transcriptRef.current(text);
+        }
+
+        schedule(startChunk, 350);
+
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error("Voice recognition:", error);
+
+        failures++;
+
+        if (failures >= MAX_GROQ_CONSECUTIVE_FAILURES) {
+          groqExhausted = true;
+          if (browserFailed) {
+            finish("Voice recognition service unavailable. Click the mic to retry.");
+            return;
+          }
+        }
+
+        cooldownRef.current =
+          Date.now() +
+          Math.min(30000, 2000 * 2 ** failures);
+
+        fallback();
+
+      } finally {
+        window.clearTimeout(timeout);
+        if (request === controller) request = null;
       }
-    }
+    };
 
-    totalFramesRef.current++;
+    const startChunk = () => {
+      if (cancelled || !stream || !analyser) return;
 
-    if (isSpike) { // Speech detected threshold
-      isSpeakingRef.current = true;
-      silenceCounterRef.current = 0;
-    } else {
-      silenceCounterRef.current++;
-    }
-
-    // SCENARIO 1: User spoke, and is now silent for ~1 second (60 frames)
-    if (isSpeakingRef.current && silenceCounterRef.current > 75) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
-        mediaRecorderRef.current.stop(); // This triggers API call and restart inside onstop
-        return; // Pause monitoring until processing is done
-      }
-    }
-    
-    // SCENARIO 2: Total silence for 5 seconds (300 frames), silently restart to prevent huge RAM usage
-    if (!isSpeakingRef.current && totalFramesRef.current > 300) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
-        mediaRecorderRef.current.stop(); // will instantly restart because isSpeaking is false
+      if (isNarrating()) {
+        update("processing", "Waiting for narration...");
+        schedule(startChunk, 250);
         return;
       }
-    }
 
-    animationFrameRef.current = requestAnimationFrame(monitorAudio);
+      const chunks: Blob[] = [];
+      const startedAt = performance.now();
+      const vad = createAdaptiveVad(startedAt, noiseFloor);
+      let hasSpeech = false;
+
+      const mimeType = selectSupportedMimeType(
+        typeof MediaRecorder.isTypeSupported === "function"
+          ? type => MediaRecorder.isTypeSupported(type)
+          : undefined
+      );
+
+      try {
+        const sourceStream = recordStream || stream;
+        const currentRecorder = mimeType
+          ? new MediaRecorder(sourceStream, { mimeType })
+          : new MediaRecorder(sourceStream);
+
+        recorder = currentRecorder;
+
+        currentRecorder.ondataavailable = event => {
+          if (event.data.size > 0) {
+            chunks.push(event.data);
+          }
+        };
+
+        currentRecorder.onstop = () => {
+          recorder = null;
+          noiseFloor = vad.getNoiseFloor();
+
+          if (cancelled) return;
+
+          if (!hasSpeech || isNarrating()) {
+            schedule(startChunk, 120);
+            return;
+          }
+
+          const resolvedMime =
+            currentRecorder.mimeType || mimeType || "audio/webm";
+          const blob = new Blob(chunks, {
+            type: resolvedMime,
+          });
+
+          if (blob.size > 0) {
+            void transcribe(blob);
+          } else {
+            schedule(startChunk, 150);
+          }
+        };
+
+        currentRecorder.onerror = () => {
+          if (!cancelled) {
+            cooldownRef.current = Date.now() + 10000;
+            fallback();
+          }
+        };
+
+        currentRecorder.start();
+
+        update("listening", "Listening... speak your move");
+
+        const samples = new Uint8Array(analyser.fftSize);
+        const frequencies = new Uint8Array(analyser.frequencyBinCount);
+
+        const monitor = () => {
+          if (
+            cancelled ||
+            !analyser ||
+            currentRecorder.state !== "recording"
+          ) return;
+
+          if (isNarrating()) {
+            discardRecording();
+            schedule(startChunk, 300);
+            return;
+          }
+
+          analyser.getByteTimeDomainData(samples);
+          const rms = computeRms(samples);
+          const now = performance.now();
+          const vadState = vad.step(rms, now);
+          hasSpeech = vadState.hasSpeech;
+
+          const canvas = canvasRef.current;
+          const ctx = canvas?.getContext("2d");
+
+          if (canvas && ctx) {
+            analyser.getByteFrequencyData(frequencies);
+
+            ctx.clearRect(
+              0, 0, canvas.width, canvas.height
+            );
+
+            const barWidth = canvas.width / 32;
+
+            for (let i = 0; i < 32; i++) {
+              const index = Math.floor(
+                i * frequencies.length / 32
+              );
+
+              const height = Math.max(
+                2,
+                frequencies[index] / 255 * canvas.height
+              );
+
+              ctx.fillStyle = vadState.speaking
+                ? "#34d399"
+                : "#6366f1";
+
+              ctx.fillRect(
+                i * barWidth,
+                (canvas.height - height) / 2,
+                barWidth * 0.7,
+                height
+              );
+            }
+          }
+
+          if (vadState.shouldStop) {
+            currentRecorder.stop();
+            return;
+          }
+
+          frame = requestAnimationFrame(monitor);
+        };
+
+        monitor();
+
+      } catch (error) {
+        console.error("Microphone recording:", error);
+        cooldownRef.current = Date.now() + 10000;
+        fallback();
+      }
+    };
+
+    const startVosk = async () => {
+      if (cancelled) return;
+      if (!localHost || location.protocol !== "http:") {
+        fallback();
+        return;
+      }
+
+      update("processing", "Connecting to offline Vosk...");
+      const failVosk = (reason: string) => {
+        if (cancelled) return;
+        console.warn("Vosk unavailable:", reason);
+        releaseCapture();
+        fallback();
+      };
+
+      try {
+        const AudioContextClass = window.AudioContext ||
+          (window as any).webkitAudioContext;
+        // Create/resume in the original microphone click gesture.
+        const context: AudioContext = new AudioContextClass();
+        audioContext = context;
+        await context.resume();
+        if (cancelled) return;
+
+        if (!context.audioWorklet ||
+          context.sampleRate < 16000 || context.sampleRate > 48000) {
+          failVosk("Unsupported audio configuration");
+          return;
+        }
+
+        const mic = await requestMicStream(true);
+        if (cancelled || audioContext !== context) {
+          mic.getTracks().forEach(track => track.stop());
+          return;
+        }
+        stream = mic;
+
+        // A small inline worklet avoids adding another project file.
+        // PCM format: mono, signed 16-bit, little-endian, native sample rate.
+        const workletCode = `
+          class ChessPCM extends AudioWorkletProcessor {
+            constructor() {
+              super();
+              this.buffer = new ArrayBuffer(4096);
+              this.view = new DataView(this.buffer);
+              this.offset = 0;
+            }
+            process(inputs) {
+              const channel = inputs[0] && inputs[0][0];
+              if (!channel) return true;
+              for (let i = 0; i < channel.length; i++) {
+                const sample = Math.max(-1, Math.min(1, channel[i]));
+                this.view.setInt16(this.offset, sample < 0
+                  ? sample * 32768 : sample * 32767, true);
+                this.offset += 2;
+                if (this.offset === this.buffer.byteLength) {
+                  this.port.postMessage(this.buffer, [this.buffer]);
+                  this.buffer = new ArrayBuffer(4096);
+                  this.view = new DataView(this.buffer);
+                  this.offset = 0;
+                }
+              }
+              return true;
+            }
+          }
+          registerProcessor("chess-pcm", ChessPCM);
+        `;
+        const url = URL.createObjectURL(
+          new Blob([workletCode], { type: "text/javascript" })
+        );
+        try {
+          await context.audioWorklet.addModule(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        if (cancelled || audioContext !== context) return;
+
+        const source = context.createMediaStreamSource(mic);
+        const filtered = connectHighPassFilter(context, source);
+        const meter = context.createAnalyser();
+        meter.fftSize = 512;
+        analyser = meter;
+        filtered.connect(meter);
+
+        const node = new AudioWorkletNode(context, "chess-pcm", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          channelCount: 1,
+        });
+        pcmNode = node;
+        const mute = context.createGain();
+        mute.gain.value = 0;
+        silentOutput = mute;
+        filtered.connect(node).connect(mute).connect(context.destination);
+
+        const ws = new WebSocket("ws://127.0.0.1:3002");
+        socket = ws;
+        const current = () => !cancelled && socket === ws;
+        voskTimeout = window.setTimeout(() => {
+          if (current()) failVosk("Connection timed out");
+        }, VOSK_CONNECT_TIMEOUT_MS);
+
+        ws.onopen = () => {
+          if (!current()) return;
+          ws.send(JSON.stringify({
+            type: "start", sampleRate: context.sampleRate,
+          }));
+        };
+
+        node.onprocessorerror = () => {
+          if (current()) failVosk("Audio processor stopped");
+        };
+
+        // Pause throughout narration, then reset Vosk before accepting
+        // any new audio so that an old or partial move cannot leak through.
+        node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+          if (!current() || !voskReady || ws.readyState !== WebSocket.OPEN) return;
+
+          if (isNarrating()) {
+            voskPaused = true;
+            resumeAfter = Math.max(
+              resumeAfter,
+              performance.now() + TTS_TAIL_COOLDOWN_MS
+            );
+            return;
+          }
+          if (voskPaused) {
+            if (performance.now() < resumeAfter || resetPending) return;
+            resetPending = true;
+            ws.send(JSON.stringify({ type: "reset" }));
+            window.clearTimeout(voskTimeout);
+            voskTimeout = window.setTimeout(() => {
+              if (current() && resetPending) failVosk("Reset timed out");
+            }, 5000);
+            return;
+          }
+          if (resetPending) return;
+
+          if (ws.bufferedAmount > 256 * 1024) {
+            // Do not feed stale audio or silently truncate a move.
+            failVosk("Audio connection is too slow");
+            return;
+          }
+          ws.send(event.data);
+        };
+
+        ws.onmessage = (event: MessageEvent) => {
+          if (!current() || typeof event.data !== "string") return;
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === "ready") {
+              window.clearTimeout(voskTimeout);
+              voskReady = true;
+              setActiveProvider("vosk");
+              update("listening", "Listening offline through Vosk...");
+              if (localHost) {
+                console.log("Vosk connected:", context.sampleRate, "Hz");
+              }
+              return;
+            }
+            if (data.type === "reset") {
+              if (!resetPending) return;
+              window.clearTimeout(voskTimeout);
+              resetPending = false;
+              if (!isNarrating() && performance.now() >= resumeAfter) {
+                voskPaused = false;
+              }
+              return;
+            }
+            if (data.type === "error") {
+              failVosk(String(data.message || data.error || "Server error"));
+              return;
+            }
+            if (data.type !== "result" || !voskReady ||
+              voskPaused || resetPending || isNarrating()) return;
+
+            if (!Array.isArray(data.alternatives)) return;
+            const alternatives: SpeechAlternative[] = data.alternatives
+              .filter((item: any) => typeof item?.transcript === "string")
+              .map((item: any) => ({
+                transcript: item.transcript.trim(),
+                confidence: Number.isFinite(item.confidence) ? item.confidence : 0,
+              }))
+              .filter((item: SpeechAlternative) =>
+                item.transcript && !/\[unk\]/i.test(item.transcript)
+              );
+            if (!alternatives.length) return;
+            if (localHost) {
+              console.log("Vosk alternatives:", JSON.stringify(alternatives));
+            }
+            transcriptRef.current(alternatives[0].transcript, alternatives);
+          } catch (error) {
+            console.warn("Vosk message:", error);
+          }
+        };
+
+        ws.onerror = () => {
+          if (current()) failVosk("Local server could not be reached");
+        };
+        ws.onclose = () => {
+          if (current()) failVosk("Local server disconnected");
+        };
+
+        const draw = () => {
+          if (!current()) return;
+          const canvas = canvasRef.current;
+          const ctx = canvas?.getContext("2d");
+          if (canvas && ctx) {
+            const values = new Uint8Array(meter.frequencyBinCount);
+            meter.getByteFrequencyData(values);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const width = canvas.width / 32;
+            ctx.fillStyle = voskPaused ? "#64748b" : "#34d399";
+            for (let i = 0; i < 32; i++) {
+              const height = Math.max(2,
+                values[Math.floor(i * values.length / 32)] / 255 * canvas.height);
+              ctx.fillRect(i * width, (canvas.height - height) / 2,
+                width * 0.7, height);
+            }
+          }
+          frame = requestAnimationFrame(draw);
+        };
+        draw();
+      } catch (error) {
+        if (!cancelled) failVosk(String(error));
+      }
+    };
+
+    const startGroq = async () => {
+      if (cancelled) return;
+
+      if (Date.now() < cooldownRef.current) {
+        fallback();
+        return;
+      }
+
+      setActiveProvider("groq");
+      update("processing", "Starting microphone...");
+
+      try {
+        const mic = await requestMicStream(false);
+
+        if (cancelled) {
+          mic.getTracks().forEach(track => track.stop());
+          return;
+        }
+
+        stream = mic;
+
+        const AudioContextClass =
+          window.AudioContext ||
+          (window as any).webkitAudioContext;
+
+        audioContext = new AudioContextClass();
+        await audioContext!.resume();
+
+        if (cancelled || !audioContext) return;
+
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 512;
+
+        const source = audioContext.createMediaStreamSource(mic);
+        const filtered = connectHighPassFilter(audioContext, source);
+        filtered.connect(analyser);
+
+        if (typeof audioContext.createMediaStreamDestination === "function") {
+          const filteredDestination = audioContext.createMediaStreamDestination();
+          filtered.connect(filteredDestination);
+          recordStream = filteredDestination.stream;
+        } else {
+          recordStream = mic;
+        }
+
+        startChunk();
+
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error("Microphone access:", error);
+        finish("Microphone unavailable. Check permissions.");
+      }
+    };
+
+    stopRef.current = cleanup;
+    setActive(true);
+
+    window.addEventListener(
+      "vocal-chess-narration",
+      pauseForNarration
+    );
+
+    void startVosk();
   };
 
   const toggleRecording = () => {
-    if (status === "idle" || status === "error") {
-      startListening();
+    if (stopRef.current) {
+      stopRef.current();
+      setActive(false);
+      setActiveProvider("none");
+      setStatus("idle");
+      setMessage("");
     } else {
-      stopAll();
+      startListening();
     }
   };
 
+  const toggleRef = useRef(toggleRecording);
+  toggleRef.current = toggleRecording;
+
+  // Global keyboard shortcut: Ctrl+M toggles microphone unless typing in a field.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "m") return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+          return;
+        }
+      }
+      event.preventDefault();
+      toggleRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
-    <div className="voice-controller-container">
+    <div className="voice-controller-container" data-provider={provider}>
       <div className="mic-container">
-        <canvas ref={canvasRef} width="160" height="48" className="voice-visualizer"></canvas>
+        <canvas
+          ref={canvasRef}
+          width="160"
+          height="48"
+          className="voice-visualizer"
+          aria-hidden="true"
+        />
+
         <button
-          className={`mic-button ${status === "listening" ? "mic-button-active" : ""}`}
+          className={`mic-button ${active ? "mic-button-active" : ""
+            }`}
           onClick={toggleRecording}
-          title="Toggle Voice Target"
+          aria-label={
+            active
+              ? "Stop voice recognition"
+              : "Start voice recognition"
+          }
+          aria-pressed={active}
+          title={
+            active
+              ? "Stop listening (Ctrl+M)"
+              : "Start hands-free gameplay (Ctrl+M)"
+          }
         >
-          {status === "idle" && (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          {active ? (
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <rect
+                x="5"
+                y="5"
+                width="14"
+                height="14"
+                rx="2"
+              />
+            </svg>
+          ) : (
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
           )}
-          {status === "listening" && (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
-          )}
-          {status === "processing" && "⏳"}
-          {status === "error" && "⚠️"}
         </button>
       </div>
 
-      <div className="voice-status">
-        {status === "idle" && "Click mic for Hands-Free"}
-        {status === "listening" && "Listening... speak move"}
-        {status === "processing" && "Processing..."}
-        {status === "error" && "API Error"}
+      <div className="voice-status" role="status" aria-live="polite">
+        {message ||
+          (status === "idle"
+            ? "Click mic or press Ctrl+M for Hands-Free"
+            : status === "processing"
+              ? "Processing..."
+              : "Listening...")}
       </div>
-
-      {!apiKey && (
-        <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="api-warning">
-          Get Free Groq API Key
-        </a>
-      )}
     </div>
   );
-};
-
-export const speak = (text: string) => {
-  if ("speechSynthesis" in window) {
-    const utterance = new SpeechSynthesisUtterance(text);
-    // Remove "piece" identifiers to sound cleaner
-    utterance.text = text.replace(/N/, "Knight ").replace(/B/, "Bishop ").replace(/R/, "Rook ").replace(/Q/, "Queen ").replace(/K/, "King ").replace(/x/, "takes ");
-    utterance.rate = 1.0;
-    utterance.pitch = 1;
-    window.speechSynthesis.speak(utterance);
-  }
 };
 
 export default VoiceController;

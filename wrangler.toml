@@ -1,0 +1,25 @@
+# Vocal Chess 2.0 — Cloudflare Pages + Functions (Free Tier, $0)
+# Deploy ONLY after explicit approval and secret setup:
+#   npx wrangler pages secret put GROQ_API_KEY
+#
+# Never place API keys, tokens, or secrets in this file.
+
+name = "vocal-chess"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-30"
+
+[vars]
+# Non-secret configuration only. Set ALLOWED_ORIGINS in dashboard for custom domains.
+GROQ_CHAT_MODEL = "openai/gpt-oss-20b"
+GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+COACH_DAILY_LIMIT = "80"
+TRANSCRIBE_DAILY_LIMIT = "80"
+# Option A Public Demo Default: remote AI is DISABLED so zero Groq quota can be consumed.
+# Set to "true" ONLY after explicit approval, secret setup, and KV budget binding.
+PUBLIC_AI_ENABLED = "false"
+
+# Optional free-tier KV binding for cross-isolate rate-limit & daily budget persistence.
+# Without KV, functions enforce conservative per-isolate in-memory limits.
+# [[kv_namespaces]]
+# binding = "USAGE_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

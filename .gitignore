@@ -1,6 +1,58 @@
+# Dependencies
 node_modules
+
+# Build / generated artifacts
 dist
 dist-ssr
-*.local
-.DS_Store
+build
+*.tsbuildinfo
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & secret files (never commit real credentials)
 .env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+
+# Local backup & temporary files
+*.bak
+*.backup
+*.backup.*
+*.orig
+*.swp
+*.swo
+*~
+
+# Python / offline Vosk local assets (never commit large models or venvs)
+__pycache__/
+*.py[cod]
+.venv/
+voice-server/.venv/
+voice-server/models/
+*.zip
+
+# Generated Stockfish WASM assets copied from pinned node_modules/stockfish
+public/stockfish/
+
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

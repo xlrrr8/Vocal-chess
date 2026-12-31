@@ -1,0 +1,168 @@
+# Vocal Chess 2.0 — Development Tracker
+
+**Branch:** `vocal-chess-v2`  
+**Constraint:** Zero initial expenditure ($0 paid APIs/services)  
+**Last Updated:** 2026-12-31
+
+---
+
+## Completed Milestones
+
+### Milestone 0 — Read-Only Technical, AI & Security Audit
+- Full inspection of frontend, backend proxy, external Vosk server, git history, accessibility, and NLP pipeline.
+- Identified reverted `VITE_GROQ_API_KEY` commit in `HEAD` (`56a61e1`), `"to" -> "2"` NLP bug, unbounded fallback loop, broken 0-ply `runAnalysis()`, missing favicon, Fast Refresh export warning, and Vosk server living outside the main repo.
+
+### Milestone 0.1 — Security Stabilization & Repository Hygiene
+- Created pre-change backup (`Vocal-Chess-Pre-Phase0-Backup`).
+- Hardened `.gitignore` (`.env.*`, keys, `*.bak`, `*.backup.*`, build outputs, logs) and created placeholder-only `.env.example`.
+- Hardened `api/server.cjs` with security headers, request IDs, Origin allowlist, pre-buffer guards, per-IP rate limiting (`20/60s`), `5 MB` upload limit, MIME + magic-byte validation, Express 5 404 JSON, timeouts, and graceful shutdown.
+- Added `api`, `dev:all`, `typecheck` scripts to `package.json`.
+
+### Milestone 0.2 — Voice Recognition Reliability (Laptop Microphones)
+- Added pure, unit-testable `src/audioVad.ts` (adaptive ambient noise floor, hysteresis, `90 ms` onset confirmation, `buildAudioConstraints`, `MediaRecorder` MIME fallback).
+- Added `85 Hz` high-pass `BiquadFilterNode` to both Vosk and Groq audio paths.
+- Hardened TTS self-recognition defense (`activeNarrationId`, cancel stale speech, `550 ms` post-TTS acoustic tail guard, `20 s` anti-deadlock cap).
+- Added bounded retries (`MAX_GROQ_CONSECUTIVE_FAILURES = 3`, `MAX_BROWSER_RESTARTS = 5`) and safe JSON parsing.
+- Fixed `"to" -> "2"` coordinate corruption in `src/nlp.ts`, added natural synonyms (`horse`/`horses`/`horsey`, castling variants, `en passant`, placement verbs, file-disambiguated moves).
+- Added zero-dependency unit/regression test suite (`tests/run-tests.cjs`).
+
+### Milestone 0.3 — Unified Architecture, Vosk Integration & Verification
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone-Backup`).
+- Integrated `voice-server/speech_server.py` + `voice-server/requirements.txt` into the repo **without** duplicating large models or venvs. Added origin/host/port env vars, malformed JSON handling, `ping`/`pong`, missing grammar synonyms (`easy`/`medium`/`hard`, castling variants, `en passant`, etc.), and Windows/POSIX graceful shutdown.
+- Created cross-platform launcher `scripts/start-all.cjs` (`npm start`) starting Frontend (5173), API Proxy (3001), and Vosk (3002) with port checks, readiness polling, graceful shutdown, and degraded startup if Vosk Python/model is absent.
+- Separated `src/speech.ts` from `src/VoiceController.tsx` so `VoiceController.tsx` has only a default component export (resolving React Fast Refresh warnings).
+- Displayed active speech recognition provider inline in the persistent top voice bar (`Voice control · Offline Vosk / Browser Speech / Groq Whisper`) plus `data-provider` attribute on `.voice-controller-container`.
+- Reduced Vosk connect timeout (`30 s -> 8 s`) and eliminated artificial cooldown delay when Browser Speech fails with `network`.
+- Added `public/favicon.svg` and linked it in `index.html`.
+- Expanded `tests/run-tests.cjs` (mode commands, accessibility assistance, beginner coach) and created `tests/integration.cjs` (live Express proxy + live Vosk WebSocket + Fast Refresh + favicon checks).
+- Documented project in `README.md` and future architecture below.
+
+### Milestone 2 — Advanced Chess Intelligence & Core Platform Upgrade *(Complete — Awaiting Commit Approval)*
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone2-Backup`).
+- **Stockfish 19.0.2 Lite Single-Threaded WASM Integrated:** Verified npm provenance (`nmrugg/stockfish.js`, GPL-3.0, integrity `sha512-07S8...`), installed pinned `stockfish@19.0.2`, passed non-destructive `npm audit` (**0 vulnerabilities** across 133 packages). Added `scripts/copy-stockfish.cjs` syncing unmodified `.js`, `.wasm` (~1.8 MB), and `Copying.txt` into gitignored `public/stockfish/` (auto-synced on `predev`, `prebuild`, and `npm start`). Documented full GPL-3.0 attribution & corresponding source availability in `THIRD_PARTY_NOTICES.md` without relicensing Vocal Chess.
+- **Isolated UCI Worker + Fallbacks:** Implemented `src/engine/stockfishProvider.ts` (UCI handshake, `Hash 16`, serialized command queue, `Skill Level 0–20`, cancellation, timeouts, worker recycle on hang/crash). Wired as primary in `EngineManager` with `WorkerMinimaxProvider` secondary and `SyncMinimaxProvider` final fallback.
+- **Web Worker Engine Layer:** `src/engine/types.ts`, `src/engine/uciParser.ts`, `src/engine/minimax.worker.ts`, `src/engine/engineManager.ts`, `src/hooks/useChessEngine.ts`, and upgraded `src/ChessEngine.ts` (no hot-loop PST allocations, capture ordering, `findBestMoveDetailed()`).
+- **Honest CPL Post-Game Analysis:** `src/engine/analysis.ts` now runs full-strength Stockfish (`skillLevel: 20`, depth 8 default, capped safely at 16 for Stockfish / 4 for Minimax) with `N+1` eval reuse, optional `initialFen`, mover-perspective CPL, mate-score handling, classifications, key-moment explanations, better-move recommendations, live progress + Cancel button, and honest ACPL (**no invented accuracy percentages**).
+- **Play as White or Black, Persistence, PGN & Accessibility:** Added `playerColor` toggle, `"play as white"` / `"play as black"` voice commands, `ChessBoard` `orientation` flip, 2-ply undo for either color, versioned `localStorage` auto-save/restore (`src/gamePersistence.ts` + `src/hooks/useGamePersistence.ts`), validated PGN import/export (`100 KB` cap), `ConfirmDialog` replacing all `window.confirm()` calls, and reusable agent contracts (`src/engine/agentInterfaces.ts`).
+- **Tests:** Added `tests/milestone2.cjs` (13 tests) and `tests/stockfish.cjs` (live Stockfish 19.0.2 WASM verification: mate-in-1, winning capture, Fool's Mate CPL, skill levels, GPL license asset check).
+- **Milestone 3 Design Prepared:** Created `MILESTONE_3_DESIGN.md` detailing the Agentic AI Intelligence Layer blueprint (not yet implemented).
+
+### Milestone 3.1 — Reusable Agentic AI Foundation *(Complete — Awaiting Commit Approval)*
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone3-Backup`).
+- **Generic Reusable Core (`src/agents/core/`):** Zero chess/React imports — `types.ts`, `modelProvider.ts` (optional future zero-cost LLM contract), `registry.ts` (`ToolRegistry`, `AgentRegistry` with duplicate guards), `memory.ts` (bounded `SessionMemory`), and `orchestrator.ts` (bounded limits, cancellation, timeout, concurrency guard, stale-state rejection, fact verification, execution traces).
+- **Chess-Specific Layer (`src/agents/chess/`):** 6 deterministic tools with FEN-keyed `EvaluationCache` (`chessTools.ts`), unified `ChessIntentRouter` (`intentRouter.ts`), `ChessFactVerifier` (`factVerifier.ts`), 4 functional agents (`gameplay-agent`, `analysis-agent`, `coaching-agent`, `accessibility-agent` in `agents.ts`), and factory (`createChessOrchestrator.ts`).
+- **Contextual Follow-Ups Integrated (`src/hooks/useChessAgents.ts` + `src/Game.tsx`):** `"Why?"`, `"Explain that again."`, `"Explain it more simply."`, `"What about my knight?"`, `"Is there a better move?"`, `"What happened in my previous move?"`, `"Any threats?"`, `"Evaluate position"`, `"Position summary"`. All deterministic move execution, confirmations, and 4 game modes preserved.
+- **Zero-Cost LLM Options Evaluated:** Documented deterministic templates vs Ollama vs WebLLM (WebGPU) vs proxied Groq/Gemini free tier in `MILESTONE_3_DESIGN.md` (not yet implemented; no generative AI claimed).
+- **Tests:** Added `tests/agents.cjs` covering generic core, stale-state rejection, cancellation, all 4 agents, all 6 follow-ups, eval caching, threat detection, and fact verifier.
+
+### Milestone 3.2 — Advanced Intelligence, Personalized Learning & Browser Verification *(Complete — Awaiting Commit Approval)*
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone32-Backup`).
+- **Playwright E2E Installed & Verified:** Installed pinned dev-only `@playwright/test@1.66.1` + Chromium test browser (`npm audit`: **0 vulnerabilities** across 136 packages). Created `playwright.config.ts` and `e2e/vocal-chess.spec.ts` verifying startup, favicon, zero console errors, all 4 modes, **real Stockfish 19 WASM in Chromium Web Worker**, White/Black flip, difficulty selection, save/restore, PGN import + `ConfirmDialog` Escape cancellation, Fool's Mate CPL analysis, agent follow-ups, practice exercise solving, keyboard arrow nav, and mobile `390x844` layout.
+- **Voice Understanding & Vosk Sync:** Added conversational filler stripping (`uh`/`um`/`erm`/`well`/`actually`/`hey`/`okay`/`ok`/`so`/`just`/`like`) to `src/nlp.ts` and compactly synced `voice-server/speech_server.py` grammar (~60 new entries) with follow-ups, piece inspection, side switching, threats, eval, and practice phrases.
+- **MultiPV Stockfish & Advanced Tactics:** Added `multiPv` support (`compare moves`) to `src/engine/types.ts`, `src/engine/stockfishProvider.ts`, `src/agents/chess/chessTools.ts`, and `src/agents/chess/agents.ts`. Added `src/engine/tactics.ts` detecting **confirmed** hanging pieces, pins, and skewers, plus **opportunity** forks and discovered attacks.
+- **Personalized Learning & Practice Generator:** Created `src/learning/learningProfile.ts` (versioned `localStorage`, real data only, disable/reset/inspect controls), `src/learning/practiceGenerator.ts` (tactical, opening, and user `mistake_revision` exercises with progressive hints & Stockfish verification hook), and `src/components/LearningPracticePanel.tsx` integrated into `src/Game.tsx` with `ConfirmDialog` reset confirmation.
+- **Bounded Agent Collaboration:** Extended `src/agents/core/types.ts` and `src/agents/core/orchestrator.ts` with `collaborate()` (`maxCollaborationDepth = 2`, visited-agent recursion guard, `trace.delegatedAgents[]`). `coaching-agent` now delegates `"Why?"` threat checks to `analysis-agent`.
+- **Milestone 3.3 Design Prepared:** Created `MILESTONE_3_3_DESIGN.md` for optional zero-cost generative LLM adapters (`NullProvider`, `OllamaProvider`, `WebLlmProvider`, `FreeProxyProvider`) with strict verification & privacy rules.
+
+### Milestone 3.3 — Hybrid Generative AI & Natural Language Intelligence *(Complete — Awaiting Commit Approval)*
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone33-Backup`).
+- **Hardware Reality Audit:** Verified `AMD Ryzen 5 5500U` (12 logical threads), **`7.9 GB` RAM (`~0.9 GB` free)**, **`11.2 GB` free disk**, no Ollama installed. Recommended **offline deterministic primary + opt-in Groq free-tier proxy secondary** (`openai/gpt-oss-20b`; noted `llama-3.1-8b-instant` & `llama-3.3-70b-versatile` retired from Groq free tier).
+- **Reusable Hybrid Provider Layer (`src/agents/core/`):** Upgraded `modelProvider.ts`, added `promptGuard.ts` (`sanitizeUserInput`, `buildMinimizedFacts`, `isOutputSafe`, `validateStructuredJson`, `TokenRequestBudget`), and `providers.ts` (`DeterministicFallbackProvider`, `RemoteProxyModelProvider`, `OllamaLocalProvider`, `HybridModelService`).
+- **Hardened Server Proxy (`api/server.cjs`):** Added `POST /api/coach` (`express.json({ limit: "8kb" })`, task allowlist, `10 RPM / 80 RPD` cap, `10 s` timeout, strict JSON output, code/env safety filter, `coachConfigured` & `coachRemainingToday` on `/api/health`).
+- **Conversational NLU & Grounding:** Added `king_safety`, `what_if`, `soft_hint`, `explain_mistakes_simple`, `practice_recommendation`, and blocked-piece phrasing to `ChessIntentRouter` + `coachingAgent`, plus `enhanceWithOptionalModel()` in `src/agents/chess/hybridIntelligence.ts` (fact-checks model output & falls back transparently).
+- **Minimal UI Controls:** Added opt-in online AI checkbox, AI status indicator, provenance tag (`[AI-phrased · verified facts]`), and `Cancel AI` button inside `LearningPracticePanel.tsx` / `Game.tsx` (OFF by default).
+- **Tests:** Added `tests/milestone33.cjs` (10 tests; **mocked remote checks** for safety/grounding — clearly noted as not live LLM quality benchmarks) and extended `tests/integration.cjs` with `/api/coach` security checks.
+
+### Milestone 4 — Final Application Refinement & Release Readiness *(Complete — Awaiting Commit Approval)*
+- Created pre-milestone backup (`Vocal-Chess-Pre-Milestone4-Backup`).
+- **Live AI Readiness Check (Approval-Gated):** Verified via Groq official rate-limit docs that `openai/gpt-oss-20b` is active on the Free Plan (`10 RPM`, `100 RPD`, `8,000 TPM`, `200,000 TPD`). Prepared `scripts/smoke-coach.cjs` (hard-capped at `3` requests, requires explicit `--confirm-live` flag — **not executed live**).
+- **Personalized Coaching Connected to LearningProfile:** Added restricted read-only `get_learning_summary` tool in `src/agents/chess/chessTools.ts` (minimized counts/tags only; no raw FENs/timestamps/PII), wired `learningProfile` into `ChessStateSnapshot` / `Game.tsx`, and updated `coaching-agent` to give honest answers when history is empty/disabled or grounded recommendations when populated.
+- **Final Accessibility Improvements:** Added `Ctrl+M` global mic toggle (ignored in text inputs) in `src/VoiceController.tsx`, `.skip-link` in `src/App.tsx`, `<main id="main-content">` landmark on `HomePage`, `ModeSelection`, and `Game`, extended chessboard keyboard navigation (`Home`/`End`/`PageUp`/`PageDown` respecting orientation) in `src/ChessBoard.tsx`, accessible focus-trapped `src/components/PromotionDialog.tsx` (Queen/Rook/Bishop/Knight underpromotion + `Escape`), contrast/focus polish, and `@media (forced-colors: active)` fallback in `src/styles.css`.
+- **UI & Deployment Prep:** Updated `HomePage.tsx` copy to reflect Stockfish 19.0.2 + CPL analysis, added AI status badge + explicit button types in `LearningPracticePanel.tsx`, and authored `DEPLOYMENT_GUIDE.md` (Cloudflare Pages + Workers recommended, Vercel Hobby, GitHub Pages, GPL-3.0 `Copying.txt`, HTTPS mic, serverless adapter blueprint, local Vosk vs hosted distinction).
+- **Verification (`82/82` passing):** Added `tests/milestone4.cjs` (8 tests) and expanded `e2e/vocal-chess.spec.ts` (6 real Chromium tests). Passed `npm run typecheck`, `npm run build` (`84` modules), `npm audit` (**0 vulnerabilities**), and secret scan (`78` files, **0 leaks**).
+- **Portfolio Documentation:** Upgraded `README.md` with Mermaid system architecture diagram, stack table, agentic workflow, accessibility summary, actual capabilities/limitations, recruiter demo sequence, and Career Ecosystem reuse mapping.
+
+### Milestone 5 — Final Release, Deployment & Portfolio Readiness *(Complete — Awaiting Approval Gates)*
+- **Git History Security Audit:** Discovered **1 historical `gsk_` string (56 chars)** inside old build artifact commit `e125c61:assets/index-Y-3RXKgb.js`, which exists **only on `origin/gh-pages`** (confirmed NOT an ancestor of `main` or `vocal-chess-v2`; `HEAD` reachable history has **0** secret hits). Does **NOT** match current `.env` `GROQ_API_KEY`. Flagged for revocation and deleting stale `origin/gh-pages`.
+- **Cloudflare Pages Option A Default:** Set `PUBLIC_AI_ENABLED = "false"` by default in `wrangler.toml` so zero Groq quota can be consumed on the initial static public demo.
+- **Cloudflare Pages + Functions Implementation ($0, Not Deployed):** Added `wrangler.toml`, `public/_headers` (explicit `application/wasm` MIME + security headers, no COOP/COEP needed), `functions/api/_shared.ts`, `functions/api/health.ts`, `functions/api/coach.ts` (`8 KB` cap, `10 RPM`, `80 RPD` KV-ready daily budget, `10 s` timeout), and `functions/api/transcribe.ts` (`4 MB` cap, MIME + magic-byte validation, `10 RPM`, `80 RPD`). Added `.dev.vars` and `.wrangler/` to `.gitignore`.
+- **Edge Tests & Mobile Clipping Bug Fixed:** Created `tests/milestone5-edge.cjs` (`5/5` passing). Visual QA of real Chromium screenshots (`docs/screenshots/`) caught mobile chessboard piece clipping on `390×844`; fixed responsive `.board-grid-container` / `.piece` sizing in `src/styles.css`, recaptured `mobile.png`, and added an h-file visibility assertion in `e2e/vocal-chess.spec.ts`.
+- **Portfolio & Career Ecosystem Docs:** Created `PORTFOLIO_KIT.md` (resume summary, 2-minute demo script, interview Q&A, original vs. third-party table, physical mic/screen-reader checklist) and `CAREER_ECOSYSTEM_REUSE.md` (10-component extraction plan without modifying the separate Career Ecosystem repo). Updated `README.md` with embedded screenshots and verified **87/87** test results.
+
+---
+
+## Backlog & Prioritized Roadmap
+
+| Priority | Item | Status |
+|---|---|---|
+| High | Review & commit `vocal-chess-v2` checkpoint (replaces insecure `HEAD` `56a61e1`) | **Awaiting user approval** |
+| High | Physical built-in laptop microphone validation (no earphones, speaker TTS on) | Pending manual check |
+| High | Opt-in live Groq `/api/coach` smoke check (`node scripts/smoke-coach.cjs --confirm-live`) | **Awaiting user approval** |
+| High | Manual screen-reader audit (NVDA / JAWS / VoiceOver) before claiming WCAG conformance | Pending manual check |
+| Medium | Deploy serverless `/api/transcribe` & `/api/coach` adapters (Cloudflare Workers recommended) | **Awaiting user approval** |
+| Medium | Optional manual STT engine selector & user-selectable speech locale (`en-US`, `en-GB`, `en-IN`) | Future enhancement |
+| AI | Optional in-browser **Whisper WASM (Transformers.js)** offline STT for zero-install users | Future enhancement |
+
+---
+
+## Future Architecture Blueprint (Not Yet Implemented)
+
+### 1. Stockfish WASM Engine & Real Analysis Architecture ($0, Local)
+
+```text
+Game State (useReducer / Zustand)
+   │
+   ▼  postMessage({ type: "go", fen, movetime, skillLevel })
+   ▼  postMessage({ type: "analyzeGame", pgn, depth: 12 })
+┌──────────────────────────────────────────────────────────┐
+│  Web Worker: src/workers/engine.worker.ts                │
+│  ├── Stockfish WASM (single-thread fallback if no COOP)  │
+│  ├── Minimax fallback (ChessEngine.ts) if WASM fails     │
+│  └── Structured output:                                  │
+│      { bestMove, pv[], scoreCp, mateIn, winProb }        │
+└──────────────────────────────────────────────────────────┘
+   │
+   ▼  Real Centipawn-Loss (CPL) Pipeline
+   - Compare bestMove eval vs playedMove eval (same side perspective)
+   - Classify: Best / Good / Inaccuracy (50–100 cp) / Mistake (100–250 cp) / Blunder (>250 cp)
+   - Compute accuracy via standard win-probability curve (never unsigned material diff!)
+   - Render best-move arrows & spoken post-game coaching summary
+```
+
+**Deployment Note:** Multi-threaded Stockfish WASM requires `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Configure Vite headers and use a single-threaded WASM build fallback for static hosts without COOP/COEP.
+
+### 2. Reusable Agentic AI Layer (Chess + Future Career Platform)
+
+Design the agent layer around **deterministic tool grounding** so LLMs never hallucinate domain rules, legal moves, or evaluations:
+
+```text
+packages/ (future extraction)
+├── voice-session/       # Persistent mic shell, SttProvider interface (Vosk | WebSpeech | WhisperWasm | Proxy),
+│                        # adaptive VAD (audioVad.ts), TTS queue & echo suppression (speech.ts)
+├── intent-router/       # Ordered deterministic router -> explicit confirmation state machine
+│                        # -> constrained LLM fallback ONLY when deterministic match fails
+├── coach-ui/            # Accessible side-panel chat, hint toggles, structured feedback cards
+└── agent-core/          # Tool-calling loop with strict JSON schema validation + citation/fact grounding
+```
+
+**Chess-Specific Agent Tools (Phase 3):**
+- `get_position_summary(fen)` — material, phase, castling rights, king safety, active threats.
+- `get_top_lines(fen, n)` — Stockfish WASM top `n` principal variations.
+- `detect_tactics(fen)` — deterministic fork, pin, skewer, hanging-piece, and mate-in-1 detectors.
+- `explain_move_diff(beforeFen, afterFen)` — grounded comparison using engine CPL delta + `chess.js` facts.
+- `build_micro_drill(gameHistory)` — turns a player's own recurring blunders into interactive review puzzles stored in `localStorage`/IndexedDB.
+
+**Optional Zero-Cost LLM Narrators (Pluggable Adapter):**
+- **Local Dev / Desktop:** Ollama (`llama3.2:3b` or `qwen2.5:3b`) over `127.0.0.1:11434`.
+- **In-Browser WebGPU:** WebLLM for zero-backend local inference on capable GPUs.
+- **Cloud Free Tier:** Server-side `/api/coach` proxy (Groq or Gemini free tier) with strict rate limiting and system prompts restricting explanations strictly to verified tool outputs.
+
+**Reuse Mapping -> AI Personalized Learning & Career Development Platform:**
+| Vocal Chess Module | Career Platform Equivalent |
+|---|---|
+| `voice-session` (persistent bar + echo guard + VAD) | Voice mock interviews & hands-free study sessions |
+| `intent-router` (exact match + confirm destructive ops) | Safe voice navigation & action execution in learning workspace |
+| `nlp.ts` constrained legal-action grounding | Grounding noisy transcripts against valid interview/app commands |
+| `BeginnerPanel` + `agent-core` | Adaptive tutor panel, resume review, and Socratic interview drills |
+| `build_micro_drill` (mistake-pattern tracking) | Personalized skill-gap practice plans from user session history |
+| `api/server.cjs` proxy pattern | Secure multi-provider AI proxy with per-IP limits & error isolation |

@@ -1,17 +1,85 @@
-import React from "react";
-import { HashRouter as Router, Routes, Route } from "react-router-dom";
+import React, { useCallback, useRef, useState } from "react";
+import { HashRouter as Router, Routes, Route, Navigate, useParams, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
+import ModeSelection from "./ModeSelection";
 import Game from "./Game";
+import { GAME_MODES, isGameMode } from "./gameModes";
+import VoiceController from "./VoiceController";
+import { PROVIDER_LABELS, speak } from "./speech";
+import type { SpeechAlternative, VoiceProvider, VoiceStatus } from "./speech";
+import { MENU_HELP, parseMenuCommand } from "./handsFreeCommands";
 
-const App: React.FC = () => {
-    return (
-        <Router>
-            <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/game" element={<Game />} />
-            </Routes>
-        </Router>
-    );
+export type TranscriptHandler = (transcript: string, alternatives?: SpeechAlternative[]) => void;
+type RegisterHandler = (handler: TranscriptHandler | null) => void;
+
+const GameRoute: React.FC<{ register: RegisterHandler }> = ({ register }) => {
+  const { mode } = useParams<{ mode: string }>();
+  if (!isGameMode(mode)) return <Navigate to="/modes" replace />;
+  return <Game key={mode} mode={mode} registerVoiceHandler={register} />;
 };
 
+const VoiceRouter: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
+  const [activeProvider, setActiveProvider] = useState<VoiceProvider>("none");
+  const gameHandler = useRef<TranscriptHandler | null>(null);
+  const register = useCallback<RegisterHandler>(handler => { gameHandler.current = handler; }, []);
+  const gamePage = /^\/game\/(?:visually-impaired|physically-disabled|beginner|normal)$/.test(location.pathname);
+
+  const routeTranscript: TranscriptHandler = (transcript, alternatives = []) => {
+    if (gamePage) {
+      gameHandler.current?.(transcript, alternatives);
+      return;
+    }
+    // Only exact primary menu commands can navigate. Ignore background speech.
+    const command = parseMenuCommand(transcript);
+    if (!command) return;
+    if (command.kind === "help") { speak(MENU_HELP); return; }
+    if (command.kind === "modes") {
+      navigate("/modes");
+      speak("Choose visually impaired, physically disabled, beginner, or normal mode.");
+      return;
+    }
+    if (command.kind === "home") { navigate("/"); speak("Vocal Chess home."); return; }
+    if (command.kind === "select") {
+      navigate(`/game/${command.mode}`);
+      speak(`${GAME_MODES[command.mode].title} mode. White to move. Say help for commands.`);
+    }
+  };
+
+  const providerSuffix = activeProvider !== "none" ? ` · ${PROVIDER_LABELS[activeProvider]}` : "";
+
+  return (
+    <div className="voice-session-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+      <aside className="voice-session-bar" aria-label="Voice navigation and microphone">
+        <div className="voice-session-inner">
+          <div className="voice-session-context">
+            <strong>Voice control{providerSuffix}</strong>
+            <span>{gamePage ? "Say your move or a supported command." : "Say start playing, choose a mode, or help."}</span>
+          </div>
+          {/* This controller stays mounted across every route. */}
+          <VoiceController
+            onTranscript={routeTranscript}
+            status={voiceStatus}
+            setStatus={setVoiceStatus}
+            onProviderChange={setActiveProvider}
+          />
+        </div>
+      </aside>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/modes" element={<ModeSelection />} />
+        <Route path="/game" element={<Navigate to="/modes" replace />} />
+        <Route path="/game/:mode" element={<GameRoute register={register} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  );
+};
+
+const App: React.FC = () => <Router><VoiceRouter /></Router>;
 export default App;
