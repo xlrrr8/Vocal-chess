@@ -1,4 +1,5 @@
-﻿# Interactive, zero-leak local credential runner for Vocal Chess 3.0 live verification.
+# Interactive, zero-leak local credential runner for Vocal Chess 3.0 live verification.
+# - Pure ASCII for strict Windows PowerShell 5.1 and 7+ compatibility.
 # - Passwords are entered privately with Read-Host -AsSecureString (never echoed or logged).
 # - All temporary environment variables and SecureString objects are cleared in finally.
 # - Saves ONLY the redacted PASS/FAIL output to $env:TEMP\vocal-chess-live-verify.txt.
@@ -11,8 +12,8 @@ $pA = $null
 $pB = $null
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " Vocal Chess 3.0 — Private Two-Account Live Verification" -ForegroundColor Cyan
-Write-Host " (Passwords are hidden & cleared immediately after run)" -ForegroundColor DarkGray
+Write-Host " Vocal Chess 3.0 - Private Two-Account Live Verification" -ForegroundColor Cyan
+Write-Host " (Passwords are hidden and cleared immediately after run)" -ForegroundColor DarkGray
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -46,8 +47,11 @@ try {
     }
 
     $timestamp = (Get-Date).ToString("o")
-    @("Run: $timestamp", "ExitCode: $exitCode", "") + ($output | ForEach-Object { "$_" }) |
-        Set-Content -Path $ReportPath -Encoding UTF8
+    $reportLines = @("Run: $timestamp", "ExitCode: $exitCode", "")
+    foreach ($entry in $output) {
+        $reportLines += "$entry"
+    }
+    Set-Content -Path $ReportPath -Value $reportLines -Encoding ASCII
 
     Write-Host ""
     Write-Host "Redacted PASS/FAIL report saved to: $ReportPath" -ForegroundColor DarkGray
@@ -60,12 +64,18 @@ try {
     }
 }
 catch {
-    Write-Host "Verification error: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host ("Verification error: " + $_.Exception.Message) -ForegroundColor Red
 }
 finally {
     Remove-Item Env:LIVE_TEST_EMAIL_A, Env:LIVE_TEST_PASS_A, Env:LIVE_TEST_EMAIL_B, Env:LIVE_TEST_PASS_B -ErrorAction SilentlyContinue
-    if ($null -ne $pA) { $pA.Dispose(); Remove-Variable pA -ErrorAction SilentlyContinue }
-    if ($null -ne $pB) { $pB.Dispose(); Remove-Variable pB -ErrorAction SilentlyContinue }
+    if ($null -ne $pA) {
+        $pA.Dispose()
+        Remove-Variable pA -ErrorAction SilentlyContinue
+    }
+    if ($null -ne $pB) {
+        $pB.Dispose()
+        Remove-Variable pB -ErrorAction SilentlyContinue
+    }
     [System.GC]::Collect()
     Write-Host "Temporary credentials cleared from memory and environment." -ForegroundColor Cyan
 }
