@@ -191,7 +191,7 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await expect(page.getByRole("button", { name: /^a 8, White knight/i })).toBeVisible();
   });
 
-  test("Vocal Chess 3.0: protected routes, local auth, dashboard real stats, admin console, and PWA assets", async ({ page }) => {
+  test("Vocal Chess 3.0: protected routes, auth page, PWA assets, and guest play", async ({ page }) => {
     // PWA assets load cleanly
     const manifestRes = await page.request.get("/manifest.webmanifest");
     expect(manifestRes.status()).toBe(200);
@@ -202,7 +202,19 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await page.goto("/#/dashboard");
     await expect(page.getByRole("heading", { name: /Vocal Chess Account/i })).toBeVisible();
 
-    // Register local account -> navigates to /dashboard with real 0 stats
+    const isSupabaseLive = await page.getByText(/Supabase Auth/i).isVisible();
+    if (isSupabaseLive) {
+      // Do not create spam users in live Supabase during automated E2E; verify tabs & guest flow.
+      await expect(page.getByRole("tab", { name: /Sign In/i })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /Create Account/i })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /Reset Password/i })).toBeVisible();
+      await page.getByRole("link", { name: /Continue as Guest/i }).click();
+      await page.goto("/#/game/normal");
+      await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
+      return;
+    }
+
+    // Local Account Mode: register -> dashboard real 0 stats -> admin privacy -> sign out -> guest play
     await page.getByRole("tab", { name: /Create Account/i }).click();
     await page.getByLabel(/Display name/i).fill("Tester");
     await page.getByLabel(/Email address/i).fill("tester@example.com");
@@ -212,13 +224,11 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await expect(page.getByRole("heading", { name: /Welcome, Tester/i })).toBeVisible();
     await expect(page.getByText(/Real recorded counts only/i)).toBeVisible();
 
-    // First local account can open Admin Console; emails must NOT be exposed
     await page.getByRole("link", { name: /Admin Console/i }).click();
     await expect(page.getByRole("heading", { name: /Admin Console/i })).toBeVisible();
     const adminText = await page.locator("main#main-content").innerText();
     expect(adminText.includes("tester@example.com")).toBe(false);
 
-    // Sign out -> guest gameplay still works
     await page.getByRole("link", { name: /Back to Dashboard/i }).click();
     await page.getByRole("button", { name: /Sign Out/i }).click();
     await page.goto("/#/game/normal");

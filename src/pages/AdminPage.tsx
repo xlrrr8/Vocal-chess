@@ -6,7 +6,7 @@ import type { UserRole, UserSummaryRow } from "../platform/auth/types";
 import { clearTelemetry, loadCounters, loadTelemetryEvents } from "../platform/admin/telemetry";
 
 const AdminPage: React.FC = () => {
-  const { user, authBackend } = useAuth();
+  const { user, session, authBackend, supabaseClient } = useAuth();
   const [users, setUsers] = useState<UserSummaryRow[]>(() => listLocalUserSummaries());
   const [counters, setCounters] = useState(() => loadCounters());
   const [events, setEvents] = useState(() => loadTelemetryEvents());
@@ -21,9 +21,27 @@ const AdminPage: React.FC = () => {
         setHealth(`Proxy: ${d.status ?? "ok"} · Online AI: ${d.coachConfigured ? "Enabled" : "Disabled (Safe)"}`)
       )
       .catch(() => setHealth("Proxy offline (Static / Offline-first mode active)"));
-  }, []);
 
-  const changeRole = (targetId: string, nextRole: UserRole) => {
+    if (authBackend === "supabase" && supabaseClient && session?.accessToken) {
+      void supabaseClient.listUsersAsAdmin(session.accessToken).then((res) => {
+        if (res.ok && res.data) setUsers(res.data);
+        else if (res.notMigrated) setNotice("Run supabase/migrations/001_vocal_chess_v3.sql in Supabase SQL Editor to enable cloud user management.");
+      });
+    }
+  }, [authBackend, supabaseClient, session?.accessToken]);
+
+  const changeRole = async (targetId: string, nextRole: UserRole) => {
+    if (authBackend === "supabase" && supabaseClient && session?.accessToken) {
+      const res = await supabaseClient.updateRoleAsAdmin(targetId, nextRole, session.accessToken);
+      if (res.ok) {
+        const refreshed = await supabaseClient.listUsersAsAdmin(session.accessToken);
+        if (refreshed.ok && refreshed.data) setUsers(refreshed.data);
+        setNotice(`Updated cloud role to ${nextRole}.`);
+      } else {
+        setNotice(res.error || "Forbidden or migration pending.");
+      }
+      return;
+    }
     const res = updateLocalUserRole(user.role, targetId, nextRole);
     if (res.ok) {
       setUsers(listLocalUserSummaries());
@@ -98,7 +116,7 @@ const AdminPage: React.FC = () => {
                           <select
                             aria-label={`Role for ${u.displayName}`}
                             value={u.role}
-                            onChange={(e) => changeRole(u.id, e.target.value as UserRole)}
+                            onChange={(e) => void changeRole(u.id, e.target.value as UserRole)}
                           >
                             <option value="user">user</option>
                             <option value="coach">coach</option>

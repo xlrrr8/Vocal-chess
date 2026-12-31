@@ -285,3 +285,57 @@ create policy "audit_admin_read" on public.audit_events
 drop policy if exists "audit_insert_self" on public.audit_events;
 create policy "audit_insert_self" on public.audit_events
   for insert with check (auth.uid() = actor_id);
+
+-- ---------------------------------------------------------------------------
+-- 10. Explicit API Grants (Least-Privilege — Modern Supabase Best Practice)
+-- ---------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+
+-- Revoke broad default privileges from anonymous callers on private tables.
+revoke all on public.user_roles from anon;
+revoke all on public.profiles from anon;
+revoke all on public.user_preferences from anon;
+revoke all on public.games from anon;
+revoke all on public.player_statistics from anon;
+revoke all on public.learning_profiles from anon;
+revoke all on public.mistakes_weaknesses from anon;
+revoke all on public.practice_completions from anon;
+revoke all on public.ai_learning_memory from anon;
+revoke all on public.audit_events from anon;
+
+-- Anonymous users may only read the public practice catalog.
+grant select on public.practice_exercises to anon, authenticated;
+
+-- Authenticated users get only the minimum table privileges (further scoped by RLS).
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.user_roles to authenticated;
+grant select, insert, update, delete on public.user_preferences to authenticated;
+grant select, insert, update, delete on public.games to authenticated;
+grant select, insert, update, delete on public.player_statistics to authenticated;
+grant select, insert, update, delete on public.learning_profiles to authenticated;
+grant select, insert, update, delete on public.mistakes_weaknesses to authenticated;
+grant select, insert, update, delete on public.practice_completions to authenticated;
+grant select, insert, update, delete on public.ai_learning_memory to authenticated;
+grant select, insert on public.audit_events to authenticated;
+grant insert, update, delete on public.practice_exercises to authenticated;
+
+-- Helper function execution grants (never grant SECURITY DEFINER broadly to anon).
+revoke execute on function public.is_admin(uuid) from anon;
+grant execute on function public.is_admin(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 11. Seed Public Starter Practice Exercise (Idempotent)
+-- ---------------------------------------------------------------------------
+insert into public.practice_exercises (id, category, title, prompt, fen, solution_san, hints, difficulty, is_public)
+values (
+  'fools-mate-01',
+  'tactical',
+  'Find Checkmate in One',
+  'White played 1. f3 e5 2. g4. Find Black''s immediate checkmate move.',
+  'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2',
+  'Qh4#',
+  '["Look along the weakened e1-h4 diagonal.","Bring the Black queen out with check.","Play the queen to h4 for checkmate."]'::jsonb,
+  'easy',
+  true
+)
+on conflict (id) do nothing;

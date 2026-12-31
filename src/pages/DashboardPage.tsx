@@ -3,26 +3,35 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../platform/auth/AuthContext";
 import { loadAccountData } from "../platform/sync/migrationService";
 import { loadAccountMemory } from "../platform/memory/accountMemory";
+import type { MemoryEntry } from "../platform/memory/accountMemory";
+import { fetchCloudMemory } from "../platform/sync/supabaseCloudSync";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { GAME_MODES } from "../gameModes";
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, authBackend, hasGuestDataToMigrate, migrateGuestData, updateDisplayName, logout, hasMinRole } = useAuth();
+  const { user, session, authBackend, supabaseClient, hasGuestDataToMigrate, migrateGuestData, updateDisplayName, logout, hasMinRole, syncNotice } = useAuth();
   const [nameInput, setNameInput] = useState(user.displayName);
   const [statusMsg, setStatusMsg] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
+  const [cloudMemory, setCloudMemory] = useState<MemoryEntry[]>([]);
 
   useEffect(() => {
     document.title = "Dashboard | Vocal Chess";
-  }, []);
+    if (authBackend === "supabase" && supabaseClient && session?.accessToken) {
+      void fetchCloudMemory(supabaseClient, user.id, session.accessToken).then(setCloudMemory);
+    }
+  }, [authBackend, supabaseClient, session?.accessToken, user.id]);
 
   const accountBundle = useMemo(() => loadAccountData(user.id), [user.id, refreshTick]);
   const liveGuestProfile = useMemo(() => loadLearningProfile(), [refreshTick]);
   const profile = accountBundle?.learningProfile ?? liveGuestProfile;
   const savedGame = accountBundle?.savedGame ?? loadSavedGame();
-  const memoryEntries = useMemo(() => loadAccountMemory(user.id), [user.id, refreshTick]);
+  const memoryEntries = useMemo(
+    () => (cloudMemory.length ? cloudMemory : loadAccountMemory(user.id)),
+    [cloudMemory, user.id, refreshTick]
+  );
 
   const topOpenings = Object.entries(profile.openingHabits).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const topWeaknesses = Object.entries(profile.recurringWeaknesses).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -102,7 +111,7 @@ const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {statusMsg && <p className="pgn-status" role="status" style={{ marginBottom: 16 }}>{statusMsg}</p>}
+        {(statusMsg || syncNotice) && <p className="pgn-status" role="status" style={{ marginBottom: 16 }}>{statusMsg || syncNotice}</p>}
 
         <div className="dashboard-grid">
           <section className="card pgn-card">

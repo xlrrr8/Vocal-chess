@@ -10,8 +10,18 @@ import {
   saveStoredSession,
   updateLocalDisplayName,
 } from "./localAccountStore";
-import { hasPendingGuestData, migrateGuestDataToAccount } from "../sync/migrationService";
+import { hasPendingGuestData, loadAccountData, migrateGuestDataToAccount } from "../sync/migrationService";
 import type { MigrationResult } from "../sync/migrationService";
+import { enqueueSyncItem, flushSyncQueue } from "../sync/syncEngine";
+import {
+  dispatchQueuedSyncItem,
+  pushLearningProfileToCloud,
+  pushMemoryEntryToCloud,
+  pushSavedGameToCloud,
+} from "../sync/supabaseCloudSync";
+import type { LearningProfile } from "../../learning/learningProfile";
+import type { SavedGameRecord } from "../../gamePersistence";
+import type { MemoryEntry } from "../memory/accountMemory";
 import { recordTelemetryEvent } from "../admin/telemetry";
 
 const GUEST_USER: AuthUser = {
@@ -29,7 +39,9 @@ interface AuthContextValue {
   session: AuthSession | null;
   isAuthenticated: boolean;
   authBackend: "supabase" | "local";
+  supabaseClient: SupabaseRestAuthClient | null;
   hasGuestDataToMigrate: boolean;
+  syncNotice: string;
   login: (email: string, password: string) => Promise<AuthResult>;
   register: (email: string, password: string, displayName: string) => Promise<AuthResult>;
   recoverPassword: (email: string) => Promise<AuthResult>;
@@ -37,6 +49,9 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   updateDisplayName: (nextName: string) => boolean;
   migrateGuestData: (clearGuestAfter?: boolean) => MigrationResult;
+  syncLearning: (profile: LearningProfile) => Promise<void>;
+  syncGame: (record: SavedGameRecord) => Promise<void>;
+  syncMemory: (entry: Omit<MemoryEntry, "id" | "userId" | "updatedAt">) => Promise<void>;
   can: (permission: Permission) => boolean;
   hasMinRole: (role: UserRole) => boolean;
 }
@@ -59,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession());
   const [guestDataVersion, setGuestDataVersion] = useState(0);
+  const [syncNotice, setSyncNotice] = useState("");
 
   const authBackend: "supabase" | "local" = supabaseClient ? "supabase" : "local";
   const user = session?.user ?? GUEST_USER;
@@ -72,6 +88,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     recordTelemetryEvent("page_view", "info", "Application session initialized");
   }, []);
+
+  // Refresh expiring Supabase session & flush offline sync queue on reconnect.
+  useEffect(() => {
+    if (!supabaseClient || !session || session.mode !== "supabase") return;
+    const maybeRefresh = async () => {
+      if (session.refreshToken && session.expiresAt && Date.now() > session.expiresAt - 5 * 60_000) {
+        const refreshed = await supabaseClient.refreshSession(session.refreshToken);
+        if (refreshed.ok && refreshed.session) {
+          setSession(refreshed.session);
+          saveStoredSession(refreshed.session);
+        }
+      }
+      if (session.accessToken) {
+        const r = await flushSyncQueue((item) => dispatchQueuedSyncItem(supabaseClient, session.accessToken!, item));
+        if (r.synced > 0) setSyncNotice(`Synced ${r.synced} queued update(s) to Supabase.`);
+      }
+    };
+    void maybeRefresh();
+    const onOnline = () => { void maybeRefresh(); };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [supabaseClient, session?.user.id, session?.accessToken]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<AuthResult> => {
@@ -143,12 +181,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const clean = nextName.trim().slice(0, 80);
       if (!clean) return false;
+      if (session.mode === "supabase" && supabaseClient && session.accessToken) {
+        void supabaseClient.updateDisplayName(session.user.id, clean, session.accessToken);
+      }
       const updatedSession: AuthSession = { ...session, user: { ...session.user, displayName: clean } };
       setSession(updatedSession);
       saveStoredSession(updatedSession);
       return true;
     },
-    [session]
+    [session, supabaseClient]
+  );
+
+  const syncLearning = useCallback(
+    async (profile: LearningProfile) => {
+      if (!supabaseClient || !session || session.mode !== "supabase" || !session.accessToken) return;
+      const res = await pushLearningProfileToCloud(supabaseClient, session.user.id, session.accessToken, profile);
+      if (res.ok) {
+        setSyncNotice("Synced learning progress to cloud.");
+      } else if (res.notMigrated) {
+        setSyncNotice("Cloud tables not migrated yet — saved locally.");
+      } else {
+        enqueueSyncItem({
+          id: `learning_${session.user.id}`,
+          userId: session.user.id,
+          entity: "learning",
+          payload: profile as unknown as Record<string, unknown>,
+          updatedAt: new Date().toISOString(),
+        });
+        setSyncNotice("Offline — learning progress queued for sync.");
+      }
+    },
+    [supabaseClient, session]
+  );
+
+  const syncGame = useCallback(
+    async (record: SavedGameRecord) => {
+      if (!supabaseClient || !session || session.mode !== "supabase" || !session.accessToken) return;
+      const res = await pushSavedGameToCloud(supabaseClient, session.user.id, session.accessToken, record);
+      if (!res.ok && !res.notMigrated) {
+        enqueueSyncItem({
+          id: `game_${record.mode}_${session.user.id}`,
+          userId: session.user.id,
+          entity: "game",
+          payload: record as unknown as Record<string, unknown>,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    },
+    [supabaseClient, session]
+  );
+
+  const syncMemory = useCallback(
+    async (entry: Omit<MemoryEntry, "id" | "userId" | "updatedAt">) => {
+      if (!supabaseClient || !session || session.mode !== "supabase" || !session.accessToken) return;
+      const res = await pushMemoryEntryToCloud(supabaseClient, session.user.id, session.accessToken, entry);
+      if (!res.ok && !res.notMigrated) {
+        enqueueSyncItem({
+          id: `memory_${Date.now()}`,
+          userId: session.user.id,
+          entity: "memory",
+          payload: entry as unknown as Record<string, unknown>,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    },
+    [supabaseClient, session]
   );
 
   const migrateGuestData = useCallback(
@@ -159,11 +256,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result = migrateGuestDataToAccount(session.user.id, { clearGuestAfter });
       if (result.migrated) {
         recordTelemetryEvent("guest_migration", "info", `Migrated guest data (${result.gamesMigrated} game)`);
+        if (session.mode === "supabase" && supabaseClient && session.accessToken) {
+          const bundle = loadAccountData(session.user.id);
+          if (bundle) {
+            void pushLearningProfileToCloud(supabaseClient, session.user.id, session.accessToken, bundle.learningProfile);
+            if (bundle.savedGame) {
+              void pushSavedGameToCloud(supabaseClient, session.user.id, session.accessToken, bundle.savedGame);
+            }
+          }
+        }
       }
       setGuestDataVersion((v) => v + 1);
       return result;
     },
-    [session]
+    [session, supabaseClient]
   );
 
   const value = useMemo<AuthContextValue>(
@@ -172,7 +278,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       session,
       isAuthenticated,
       authBackend,
+      supabaseClient,
       hasGuestDataToMigrate,
+      syncNotice,
       login,
       register,
       recoverPassword,
@@ -180,6 +288,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       updateDisplayName,
       migrateGuestData,
+      syncLearning,
+      syncGame,
+      syncMemory,
       can: (permission) => hasPermission(user.role, permission),
       hasMinRole: (role) => isAtLeastRole(user.role, role),
     }),
@@ -188,7 +299,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       session,
       isAuthenticated,
       authBackend,
+      supabaseClient,
       hasGuestDataToMigrate,
+      syncNotice,
       login,
       register,
       recoverPassword,
@@ -196,6 +309,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       updateDisplayName,
       migrateGuestData,
+      syncLearning,
+      syncGame,
+      syncMemory,
     ]
   );
 

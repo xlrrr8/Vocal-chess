@@ -152,7 +152,7 @@ interface GameProps {
 
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, syncLearning, syncMemory } = useAuth();
   const handsFreeMode = mode === "physically-disabled";
   const beginnerMode = mode === "beginner";
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
@@ -946,11 +946,14 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       setLearningProfile(updated);
       saveLearningProfile(updated);
       if (isAuthenticated) {
-        recordAccountMemory(user.id, {
+        const entry = {
           topic: "Game Analysis",
           summary: `Analyzed ${mode} game (${result.whiteCounts.blunder + result.blackCounts.blunder} total blunder(s), ${playerFirst ? `opening ${playerFirst}` : "custom opening"}).`,
-          sourceKind: "game_analysis",
-        });
+          sourceKind: "game_analysis" as const,
+        };
+        recordAccountMemory(user.id, entry);
+        void syncLearning(updated);
+        void syncMemory(entry);
       }
       recordTelemetryEvent("game_started", "info", `Game analyzed (${mode})`);
     }
@@ -1533,11 +1536,14 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 setLearningProfile(next);
                 saveLearningProfile(next);
                 if (isAuthenticated) {
-                  recordAccountMemory(user.id, {
+                  const entry = {
                     topic: "Practice Completed",
                     summary: `Solved ${ex.title} (${ex.category}).`,
-                    sourceKind: "practice",
-                  });
+                    sourceKind: "practice" as const,
+                  };
+                  recordAccountMemory(user.id, entry);
+                  void syncLearning(next);
+                  void syncMemory(entry);
                 }
                 recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
               }}
