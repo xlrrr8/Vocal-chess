@@ -70,14 +70,31 @@ function mockEnv(extra = {}) {
 }
 
 describe("Phase 1 — Atomic Quota SQL & Admin-Only Edge Guard", () => {
-  it("002_atomic_ai_quota.sql enforces advisory lock, strict revokes, admin check, and owner-only release", () => {
+  it("002_atomic_ai_quota.sql locks policy server-side, drops parameterized bypass, uses empty search_path, checks email_confirmed_at, and preserves fixed windows", () => {
     const sql = fs.readFileSync(path.join(REPO_ROOT, "supabase/migrations/002_atomic_ai_quota.sql"), "utf8");
-    assert.match(sql, /pg_advisory_xact_lock/i);
+    // Immutable server-only policy table
+    assert.match(sql, /create table if not exists public\.ai_quota_policy/i);
+    assert.match(sql, /id smallint primary key check \(id = 1\)/i);
+    assert.match(sql, /revoke all on public\.ai_quota_policy from public, anon, authenticated/i);
     assert.match(sql, /revoke all on public\.ai_quota_buckets from public, anon, authenticated/i);
     assert.match(sql, /revoke all on public\.ai_concurrency_leases from public, anon, authenticated/i);
-    assert.match(sql, /p_require_admin boolean default true/i);
-    assert.match(sql, /where user_id = auth\.uid\(\) and lease_id = p_lease_id/i);
-    assert.match(sql, /grant execute on function public\.acquire_ai_quota_lease/i);
+    // Drops old 6-arg bypass overload & defines ZERO-parameter acquire_ai_quota_lease()
+    assert.match(sql, /drop function if exists public\.acquire_ai_quota_lease\(/i);
+    assert.match(sql, /create or replace function public\.acquire_ai_quota_lease\(\)/i);
+    assert.doesNotMatch(sql, /p_require_admin|p_user_hourly_limit|p_user_daily_limit|p_global_daily_limit|p_max_global_inflight|p_lease_seconds/i);
+    // Hardened search_path = '' on all SECURITY DEFINER functions
+    const searchPaths = sql.match(/^set search_path = ''\s*$/gim) || [];
+    assert.equal(searchPaths.length, 3, "All 3 SECURITY DEFINER functions must set search_path = ''");
+    // Email verification + admin check BEFORE advisory lock (checked inside actual function body)
+    const fnBody = sql.slice(sql.indexOf("create or replace function public.acquire_ai_quota_lease()"));
+    const emailIdx = fnBody.indexOf("email_confirmed_at is not null");
+    const adminIdx = fnBody.indexOf("v_policy.require_admin");
+    const lockIdx = fnBody.indexOf("pg_advisory_xact_lock");
+    assert.ok(emailIdx > 0 && adminIdx > emailIdx && lockIdx > adminIdx, "Auth, email verification, and admin checks must run BEFORE advisory lock");
+    // Owner-only lease release & admin-only summary
+    assert.match(sql, /where l\.user_id = v_uid and l\.lease_id = p_lease_id/i);
+    assert.match(sql, /grant execute on function public\.acquire_ai_quota_lease\(\) to authenticated/i);
+    assert.match(sql, /revoke execute on function public\.acquire_ai_quota_lease\(\) from public, anon/i);
     assert.match(sql, /errcode = '42501'/i);
   });
 
@@ -118,11 +135,13 @@ describe("Phase 1 — Atomic Quota SQL & Admin-Only Edge Guard", () => {
     guard._resetQuotaStateForTests();
     const origFetch = global.fetch;
     let releasedLeaseId = null;
+    let acquireBody = null;
     try {
       // 1. Success & owner release
       global.fetch = async (url, init) => {
         const u = String(url);
         if (u.includes("/rpc/acquire_ai_quota_lease")) {
+          acquireBody = init.body;
           return new Response(
             JSON.stringify({ allowed: true, leaseId: "lease-abc-123", remainingUserDaily: 9, remainingGlobalDaily: 79 }),
             { status: 200 }
@@ -135,6 +154,7 @@ describe("Phase 1 — Atomic Quota SQL & Admin-Only Edge Guard", () => {
         throw new Error(`Unexpected URL: ${u}`);
       };
       const ok = await guard.acquireAtomicSupabaseQuotaLease(mockEnv(), "tok_admin_1234567890", "1.2.3.4");
+      assert.equal(acquireBody, "{}", "Edge proxy must send empty body — zero caller-controlled policy args");
       assert.equal(ok.allowed, true);
       assert.equal(ok.remainingGlobalDaily, 79);
       await ok.release();
@@ -219,5 +239,11 @@ describe("Phase 3 & 4 — Account Isolation, PWA Assets & UI Wiring", () => {
     const app = fs.readFileSync(path.join(REPO_ROOT, "src/App.tsx"), "utf8");
     assert.match(app, /path="\/assistant"/);
     assert.match(app, /path="\/history"/);
+
+    // Empty microphone visualizer pill is hidden while idle
+    const vc = fs.readFileSync(path.join(REPO_ROOT, "src/VoiceController.tsx"), "utf8");
+    const css = fs.readFileSync(path.join(REPO_ROOT, "src/styles.css"), "utf8");
+    assert.match(vc, /voice-visualizer-idle/);
+    assert.match(css, /\.voice-visualizer-idle\s*\{\s*display:\s*none;/);
   });
 });

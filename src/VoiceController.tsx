@@ -1085,7 +1085,7 @@ const VoiceController: React.FC<VoiceControllerProps> = ({
           ref={canvasRef}
           width="160"
           height="48"
-          className="voice-visualizer"
+          className={`voice-visualizer${active ? "" : " voice-visualizer-idle"}`}
           aria-hidden="true"
         />
 

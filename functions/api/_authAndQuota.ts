@@ -224,14 +224,7 @@ export async function acquireAtomicSupabaseQuotaLease(
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        p_user_hourly_limit: limits.userHourly,
-        p_user_daily_limit: limits.userDaily,
-        p_global_daily_limit: limits.globalDaily,
-        p_max_global_inflight: limits.maxGlobalInFlight,
-        p_lease_seconds: 25,
-        p_require_admin: isAdminOnlyAiEnabled(env),
-      }),
+      body: JSON.stringify({}),
       signal: AbortSignal.timeout(5000),
     });
 
