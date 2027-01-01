@@ -8,11 +8,13 @@ import DashboardPage from "./pages/DashboardPage";
 import AdminPage from "./pages/AdminPage";
 import AssistantPage from "./pages/AssistantPage";
 import HistoryPage from "./pages/HistoryPage";
+import SettingsPage from "./pages/SettingsPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./platform/auth/AuthContext";
+import { PreferencesProvider, usePreferences } from "./platform/preferences/PreferencesContext";
 import { GAME_MODES, isGameMode } from "./gameModes";
 import VoiceController from "./VoiceController";
-import { PROVIDER_LABELS, speak } from "./speech";
+import { PROVIDER_LABELS, repeatLastAnnouncement, speak, stopSpeaking } from "./speech";
 import type { SpeechAlternative, VoiceProvider, VoiceStatus } from "./speech";
 import { MENU_HELP, parseMenuCommand } from "./handsFreeCommands";
 
@@ -29,10 +31,13 @@ const VoiceRouter: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user, hasMinRole } = useAuth();
+  const { effectiveTheme, updateAppearance } = usePreferences();
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [activeProvider, setActiveProvider] = useState<VoiceProvider>("none");
   const gameHandler = useRef<TranscriptHandler | null>(null);
-  const register = useCallback<RegisterHandler>(handler => { gameHandler.current = handler; }, []);
+  const register = useCallback<RegisterHandler>((handler) => {
+    gameHandler.current = handler;
+  }, []);
   const gamePage = /^\/game\/(?:visually-impaired|physically-disabled|beginner|normal)$/.test(location.pathname);
 
   const routeTranscript: TranscriptHandler = (transcript, alternatives = []) => {
@@ -40,19 +45,25 @@ const VoiceRouter: React.FC = () => {
       gameHandler.current?.(transcript, alternatives);
       return;
     }
-    // Only exact primary menu commands can navigate. Ignore background speech.
     const command = parseMenuCommand(transcript);
     if (!command) return;
-    if (command.kind === "help") { speak(MENU_HELP); return; }
-    if (command.kind === "modes") {
-      navigate("/modes");
-      speak("Choose visually impaired, physically disabled, beginner, or normal mode.");
+    if (command.kind === "help") {
+      speak(MENU_HELP, { category: "navigation" });
       return;
     }
-    if (command.kind === "home") { navigate("/"); speak("Vocal Chess home."); return; }
+    if (command.kind === "modes") {
+      navigate("/modes");
+      speak("Choose visually impaired, physically disabled, beginner, or normal mode.", { category: "navigation" });
+      return;
+    }
+    if (command.kind === "home") {
+      navigate("/");
+      speak("Vocal Chess home.", { category: "navigation" });
+      return;
+    }
     if (command.kind === "select") {
       navigate(`/game/${command.mode}`);
-      speak(`${GAME_MODES[command.mode].title} mode. White to move. Say help for commands.`);
+      speak(`${GAME_MODES[command.mode].title} mode. White to move. Say help for commands.`, { category: "navigation" });
     }
   };
 
@@ -72,22 +83,55 @@ const VoiceRouter: React.FC = () => {
       >
         Skip to main content
       </a>
-      <aside className="voice-session-bar" aria-label="Voice navigation and microphone">
+
+      <aside className="voice-session-bar" aria-label="Global controls, voice navigation, and microphone">
         <div className="voice-session-inner">
           <div className="voice-session-context">
             <strong>Voice control{providerSuffix}</strong>
-            <span>{gamePage ? "Say your move or a supported command." : "Say start playing, choose a mode, or help."}</span>
+            <span>{gamePage ? "Say your move or a command." : "Say start playing, choose a mode, or help."}</span>
           </div>
-          <nav className="session-nav-links" aria-label="Account navigation">
+
+          <nav className="session-nav-links" aria-label="Quick navigation">
+            <Link to="/modes" className="ds-btn ds-btn-ghost ds-btn-sm">Play</Link>
+            <Link to="/assistant" className="ds-btn ds-btn-ghost ds-btn-sm">Assistant</Link>
+            <Link to="/settings" className="ds-btn ds-btn-ghost ds-btn-sm">Settings</Link>
             {isAuthenticated ? (
               <>
-                <Link to="/dashboard" className="ghost-btn session-nav-btn">{user.displayName}</Link>
-                {hasMinRole("admin") && <Link to="/admin" className="ghost-btn session-nav-btn">Admin</Link>}
+                <Link to="/dashboard" className="ds-btn ds-btn-secondary ds-btn-sm">{user.displayName}</Link>
+                {hasMinRole("admin") && <Link to="/admin" className="ds-btn ds-btn-ghost ds-btn-sm">Admin</Link>}
               </>
             ) : (
-              <Link to="/auth" className="ghost-btn session-nav-btn">Sign In</Link>
+              <Link to="/auth" className="ds-btn ds-btn-secondary ds-btn-sm">Sign In</Link>
             )}
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              aria-label={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
+              title={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
+              onClick={() => updateAppearance({ uiTheme: effectiveTheme === "dark" ? "light" : "dark" })}
+            >
+              {effectiveTheme === "dark" ? "Light" : "Dark"}
+            </button>
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm vc-tts-quick"
+              aria-label="Repeat last spoken announcement"
+              title="Repeat last spoken announcement"
+              onClick={() => repeatLastAnnouncement()}
+            >
+              Repeat
+            </button>
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm vc-tts-quick"
+              aria-label="Stop speaking"
+              title="Stop speaking"
+              onClick={() => stopSpeaking()}
+            >
+              Mute
+            </button>
           </nav>
+
           {/* This controller stays mounted across every route. */}
           <VoiceController
             onTranscript={routeTranscript}
@@ -97,12 +141,14 @@ const VoiceRouter: React.FC = () => {
           />
         </div>
       </aside>
+
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/modes" element={<ModeSelection />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute minRole="admin"><AdminPage /></ProtectedRoute>} />
         <Route path="/game" element={<Navigate to="/modes" replace />} />
@@ -113,11 +159,21 @@ const VoiceRouter: React.FC = () => {
   );
 };
 
+const ThemedShell: React.FC = () => {
+  const { user } = useAuth();
+  return (
+    <PreferencesProvider userId={user.id}>
+      <VoiceRouter />
+    </PreferencesProvider>
+  );
+};
+
 const App: React.FC = () => (
   <Router>
     <AuthProvider>
-      <VoiceRouter />
+      <ThemedShell />
     </AuthProvider>
   </Router>
 );
+
 export default App;

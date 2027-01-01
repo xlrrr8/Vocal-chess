@@ -12,19 +12,22 @@ const HomePage: React.FC = () => {
                 {/* Hero Section */}
                 <section className="hero-section">
                     <div className="hero-grid">
-                        <div className="hero-content">
-                            <div className="hero-badge">Next Gen Chess</div>
-                            <h1 className="hero-title">
-                                Vocal Chess
-                            </h1>
-                            <p className="hero-subtitle">
-                                Experience chess like never before. A sleek, modern chess experience with AI opponent and game analysis.
-                            </p>
-                            <Link to="/modes" className="cta-button">
-                                <span>Start Playing</span>
-                                <span className="arrow">→</span>
-                            </Link>
-                        </div>
+              <div className="hero-content">
+                <div className="hero-badge">Vocal Chess 3.1</div>
+                <h1 className="hero-title">Vocal Chess</h1>
+                <p className="hero-subtitle">
+                  Accessible voice-first chess powered by Stockfish 19.0.2 WASM, natural spoken narration, customizable boards &amp; piece sets, and tool-grounded AI coaching.
+                </p>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <Link to="/modes" className="cta-button">
+                    <span>Start Playing</span>
+                    <span className="arrow">→</span>
+                  </Link>
+                  <Link to="/settings" className="ds-btn ds-btn-secondary ds-btn-lg">
+                    Customize Board &amp; Voice
+                  </Link>
+                </div>
+              </div>
                         <div className="hero-image-container">
                             <img
                                 src={abstractWaves}

@@ -39,7 +39,7 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await page.getByRole("button", { name: /Play Computer/i }).click();
 
     // Verify Stockfish WASM initializes cleanly inside Chromium Web Worker
-    await expect(page.getByText(/Stockfish WASM/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Stockfish WASM", { exact: true })).toBeVisible({ timeout: 15000 });
 
     // Play White e2 -> e4
     await page.getByRole("button", { name: /^e 2, White pawn/i }).click();
@@ -263,5 +263,43 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     expect(overflow).toBe(false);
     await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
     await expect(page.getByRole("link", { name: /History & Stats/i })).toBeVisible();
+  });
+
+  test("Vocal Chess 3.1: Light/Dark themes, 7 board themes, 7 SVG piece styles, voice settings, and square board responsiveness", async ({ page }) => {
+    await page.goto("/#/settings");
+    await expect(page.getByRole("heading", { name: /Settings & Customization/i })).toBeVisible();
+
+    // Switch to Light theme, Royal Wood board, Accessible piece style
+    await page.getByRole("radio", { name: /Light Theme/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByRole("radio", { name: /Royal Wood/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-board-theme", "royal-wood");
+    await page.getByRole("radio", { name: /Accessible/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-piece-style", "accessible");
+
+    // Voice Narration tab controls
+    await page.getByRole("tab", { name: /Voice Narration/i }).click();
+    await expect(page.getByRole("button", { name: /Test Voice/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Preview Capture & Check/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Repeat Last", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop Speaking", exact: true })).toBeVisible();
+
+    // Verify strictly square chessboard cells & zero overflow across 4 viewports
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto("/#/game/beginner");
+      const sqBox = await page.getByRole("button", { name: /^e 2,/i }).boundingBox();
+      expect(sqBox, `Square missing at ${vp.width}x${vp.height}`).not.toBeNull();
+      expect(Math.abs((sqBox?.width ?? 0) - (sqBox?.height ?? 0))).toBeLessThanOrEqual(2);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 4
+      );
+      expect(overflow, `Horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
+    }
   });
 });

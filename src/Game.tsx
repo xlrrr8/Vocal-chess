@@ -23,7 +23,10 @@ import {
 import type { LearningProfile } from "./learning/learningProfile";
 import { selectNextExercise } from "./learning/practiceGenerator";
 import type { PracticeExercise } from "./learning/practiceGenerator";
-import { speak } from "./speech";
+import { speak, repeatLastAnnouncement, stopSpeaking } from "./speech";
+import { formatMoveForSpeech } from "./voice/ttsFormat";
+import { usePreferences } from "./platform/preferences/PreferencesContext";
+import { ChessPieceSvg } from "./chess/pieceStyles";
 import { CONTROL_HELP, confirmation, parseControl } from "./handsFreeCommands";
 import type { Control } from "./handsFreeCommands";
 import type { SpeechAlternative } from "./speech";
@@ -153,6 +156,8 @@ interface GameProps {
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
   const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
+  const { prefs, updateAppearance } = usePreferences();
+  const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
   const [developerMode, setDeveloperMode] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("vocal-chess.developer-mode") === "true";
@@ -343,7 +348,20 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
           if (move) {
             safeUpdateGame(from, to);
             if (!accessibleMode && !announcesThisMove(game)) {
-              speak(`Computer plays ${move.san}`);
+              speak(
+                formatMoveForSpeech(move, {
+                  actor: "computer",
+                  verbosity: prefs.narration.verbosity,
+                  inCheck: game.isCheck(),
+                  isCheckmate: game.isCheckmate(),
+                  isStalemate: game.isStalemate(),
+                  isDraw: game.isDraw(),
+                }),
+                {
+                  category: game.isCheckmate() || game.isDraw() ? "gameResult" : game.isCheck() ? "check" : move.captured ? "capture" : "move",
+                  priority: game.isCheck() || game.isGameOver() ? "critical" : "normal",
+                }
+              );
             }
           }
         } catch (error) {
@@ -360,6 +378,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   }, [fen, isAiMode, playerColor, paused, difficulty, beginnerMode, requestBestMove, cancelMove]);
 
   const playSoundForMove = (game: InstanceType<typeof Chess>) => {
+    if (!prefs.appearance.soundEffects) return;
     if (game.isGameOver()) {
       playGameOverSound();
     } else if (game.isCheck()) {
@@ -406,9 +425,22 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         setCoachFeedback(explainMove(game, last));
       }
       if (announcesThisMove(game)) {
-        const narration = `${spokenMove(last)} ${positionStatus(game)}`;
-        if (accessibleMode) sayAssistance(narration);
-        else speak(positionStatus(game));
+        const actor = isAiMode ? (last.color === playerColor ? "you" : "computer") : last.color === "w" ? "white" : "black";
+        const narration = formatMoveForSpeech(last, {
+          actor,
+          verbosity: prefs.narration.verbosity,
+          inCheck: game.isCheck(),
+          isCheckmate: game.isCheckmate(),
+          isStalemate: game.isStalemate(),
+          isDraw: game.isDraw(),
+        });
+        const cat = game.isGameOver() ? "gameResult" : game.isCheck() ? "check" : last.captured ? "capture" : "move";
+        if (accessibleMode) {
+          setAssistanceText(narration);
+          speak(narration, { category: cat, priority: game.isCheck() || game.isGameOver() ? "critical" : "normal" });
+        } else {
+          speak(narration, { category: cat, priority: game.isCheck() || game.isGameOver() ? "critical" : "normal" });
+        }
       }
     } else if (accessibleMode && announceMoves) {
       sayAssistance(positionStatus(game));
@@ -1187,6 +1219,20 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     headingRef.current?.focus();
   };
 
+  // Real captured pieces & material balance derived directly from game history (zero invented data).
+  const materialValues: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const verboseHist = game.history({ verbose: true });
+  const capturedByWhite = verboseHist.filter((m) => m.color === "w" && m.captured).map((m) => m.captured!);
+  const capturedByBlack = verboseHist.filter((m) => m.color === "b" && m.captured).map((m) => m.captured!);
+  const matWhite = capturedByWhite.reduce((s, p) => s + (materialValues[p] || 0), 0);
+  const matBlack = capturedByBlack.reduce((s, p) => s + (materialValues[p] || 0), 0);
+  const matDiff = matWhite - matBlack;
+  const opponentColor: "w" | "b" = playerColor === "w" ? "b" : "w";
+  const opponentCaptured = opponentColor === "w" ? capturedByWhite : capturedByBlack;
+  const playerCaptured = playerColor === "w" ? capturedByWhite : capturedByBlack;
+  const opponentEdge = opponentColor === "w" ? matDiff : -matDiff;
+  const playerEdge = playerColor === "w" ? matDiff : -matDiff;
+
   useLayoutEffect(() => {
     registerVoiceHandler(handleVoiceTranscript);
     return () => registerVoiceHandler(null);
@@ -1194,7 +1240,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   useEffect(() => () => window.clearTimeout(analysisTimerRef.current), []);
 
   return (
-    <div className="app-root" data-game-mode={mode} data-animations={animations ? "on" : "off"}>
+    <div className="app-root" data-game-mode={mode} data-animations={prefs.appearance.animations ? "on" : "off"}>
       {isGameOver && showModal && (
         <div className={`game-over-overlay cinematic-result ${winner ? "result-win" : "result-draw"}`}
           onKeyDown={event => {
@@ -1322,52 +1368,57 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       )}
 
       <div className="app-shell">
-        <header className="app-header">
-          <div>
-            <h1 ref={headingRef} tabIndex={-1} className="app-title game-mode-heading" aria-label={`Vocal Chess, ${modeConfig.title}`}>Vocal chess</h1>
+        <header className="app-header vc-game-header">
+          <div className="vc-game-title-block">
+            <h1 ref={headingRef} tabIndex={-1} className="app-title game-mode-heading" aria-label={`Vocal Chess, ${modeConfig.title}`}>Vocal Chess</h1>
             <div className="game-mode-label">
               <span className="game-mode-dot" aria-hidden="true" />
               {modeConfig.title}
             </div>
-            <p className="app-subtitle">Play chess. Make your moves.</p>
           </div>
-          <div className="header-actions">
-            <Link to="/modes" className="ghost-btn back-btn" onClick={confirmLeaveGame("/modes")}>
-              <span className="back-arrow" aria-hidden="true">←</span>
-              Change Mode
+          <div className="header-actions vc-game-toolbar">
+            <Link to="/modes" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={confirmLeaveGame("/modes")}>
+              ← Modes
             </Link>
-            <Link to="/" className="ghost-btn" onClick={confirmLeaveGame("/")}>Home</Link>
-            <button className="ghost-btn" onClick={handleNewGame}>
+            <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={handleNewGame}>
               New Game
             </button>
-            <button className="ghost-btn" aria-pressed={paused} onClick={() => setGamePaused(!paused)}>
-              {paused ? "Resume Game" : "Pause Game"}
-            </button>
-            <button className="ghost-btn" onClick={handleUndo} disabled={!moves.length}>
+            <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={handleUndo} disabled={!moves.length}>
               Undo
             </button>
-            <button className="ghost-btn" onClick={() => setAnimations(value => !value)} aria-pressed={animations}>
-              Animations: {animations ? "On" : "Off"}
-            </button>
-            <button className="ghost-btn" onClick={toggleFullscreen}>
-              ⛶ Fullscreen
+            <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" aria-pressed={paused} onClick={() => setGamePaused(!paused)}>
+              {paused ? "Resume" : "Pause"}
             </button>
             <button
-              className="ghost-btn"
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-sm"
               onClick={() => changePlayerColor(playerColor === "w" ? "b" : "w")}
               aria-label={`Play as ${playerColor === "w" ? "Black" : "White"}. Currently playing as ${playerColor === "w" ? "White" : "Black"}.`}
             >
               Side: {playerColor === "w" ? "White" : "Black"}
             </button>
             <button
-              className={["ghost-btn", isAiMode ? "active-toggle" : ""].join(" ")}
+              type="button"
+              className={`ds-btn ds-btn-sm ${isAiMode ? "ds-btn-primary" : "ds-btn-secondary"}`}
               onClick={() => setOpponent(!isAiMode)}
-              style={{
-                background: isAiMode ? "var(--accent)" : "transparent",
-                borderColor: isAiMode ? "var(--accent)" : "rgba(148, 163, 184, 0.4)"
-              }}
             >
-              {isAiMode ? "🤖 Computer: ON" : "🤖 Play Computer"}
+              {isAiMode ? "Computer: ON" : "Play Computer"}
+            </button>
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              onClick={() => {
+                const next = !prefs.appearance.animations;
+                setAnimations(next);
+                updateAppearance({ animations: next });
+              }}
+              aria-pressed={prefs.appearance.animations}
+            >
+              Anim: {prefs.appearance.animations ? "On" : "Off"}
+            </button>
+            <Link to="/settings" className="ds-btn ds-btn-ghost ds-btn-sm">Customize</Link>
+            <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={toggleFullscreen}>
+              Fullscreen
             </button>
           </div>
         </header>
@@ -1380,15 +1431,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                   Unfinished game found ({savedRecord.moveCount} moves, {GAME_MODES[savedRecord.mode].title} mode).
                 </span>
                 <div className="assistance-actions">
-                  <button className="ghost-btn" onClick={() => handleRestoreSaved(savedRecord)}>Restore Game</button>
-                  <button className="ghost-btn danger" onClick={discardSavedGame}>Discard</button>
+                  <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => handleRestoreSaved(savedRecord)}>Restore Game</button>
+                  <button className="ds-btn ds-btn-danger ds-btn-sm" onClick={discardSavedGame}>Discard</button>
                 </div>
               </div>
             )}
             {engineError && (
-              <p className="assistance-output" role="status">{engineError}</p>
+              <p className="ds-toast ds-toast-warning" role="status">{engineError}</p>
             )}
-            <div className={`card board-event-card ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
+            <div className={`card board-event-card vc-board-stage ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
               {game.isCheck() && !isGameOver && (
                 <div className="check-banner" key={fen} role="status">
                   <span aria-hidden="true" className="check-banner-icon">♔</span>
@@ -1396,31 +1447,92 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                   <span>{game.turn() === "w" ? "White" : "Black"} king is under attack</span>
                 </div>
               )}
-              <div className="card-header">
-                <span className="card-title">Board</span>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {paused && <span className="badge pause-status" role="status">Game paused</span>}
+
+              {/* Opponent Strip */}
+              <div className="vc-player-strip">
+                <div className="vc-player-id">
+                  <span className={`vc-side-dot ${opponentColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
+                  <strong>{isAiMode ? `Computer (${ENGINE_BACKEND_LABELS[engineBackend]})` : `Opponent (${opponentColor === "w" ? "White" : "Black"})`}</strong>
+                  <span className="vc-captured-row" aria-label={`Captured pieces: ${opponentCaptured.length}`}>
+                    {opponentCaptured.map((p, idx) => (
+                      <ChessPieceSvg key={idx} type={p} color={playerColor} styleId={prefs.appearance.pieceStyle} className="vc-cap-icon" />
+                    ))}
+                    {opponentEdge > 0 && <span className="vc-mat-edge">+{opponentEdge}</span>}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   {isAiMode && (
-                    <span className="badge" title="Active chess engine backend">
+                    <span className="ds-badge" title="Active chess engine backend">
                       {ENGINE_BACKEND_LABELS[engineBackend]}
                     </span>
                   )}
-                  {isAiThinking && <span className="badge" style={{ background: 'var(--accent)', animation: 'pulse 1s infinite' }}>AI Thinking...</span>}
-                  <span className="badge" aria-live="polite">{gameStatus}</span>
+                  {isAiThinking && <span className="ds-badge ds-badge-accent">Thinking...</span>}
+                  {paused && <span className="ds-badge ds-badge-warning" role="status">Paused</span>}
+                  {game.turn() === opponentColor && !isGameOver && !paused && <span className="ds-badge ds-badge-success">To move</span>}
                 </div>
               </div>
-              <ChessBoard fen={fen} onMove={handleSquareClick} lastMoveSquares={lastMoveSquares}
-                animatingSquare={animatingSquare} motionMove={motionMove} checkedSquare={checkedSquare}
-                animations={animations}
+
+              <ChessBoard
+                fen={fen}
+                onMove={handleSquareClick}
+                lastMoveSquares={lastMoveSquares}
+                animatingSquare={animatingSquare}
+                motionMove={motionMove}
+                checkedSquare={checkedSquare}
+                animations={prefs.appearance.animations}
+                showCoordinates={prefs.appearance.showCoordinates}
+                showLastMove={prefs.appearance.lastMoveHighlight}
+                pieceStyle={prefs.appearance.pieceStyle}
                 orientation={playerColor}
-                showLegalMoves={beginnerMode && legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
-                hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null} />
+                showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
+                hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
+              />
+
+              {/* Player Strip */}
+              <div className="vc-player-strip">
+                <div className="vc-player-id">
+                  <span className={`vc-side-dot ${playerColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
+                  <strong>You ({playerColor === "w" ? "White" : "Black"})</strong>
+                  <span className="vc-captured-row" aria-label={`Your captured pieces: ${playerCaptured.length}`}>
+                    {playerCaptured.map((p, idx) => (
+                      <ChessPieceSvg key={idx} type={p} color={opponentColor} styleId={prefs.appearance.pieceStyle} className="vc-cap-icon" />
+                    ))}
+                    {playerEdge > 0 && <span className="vc-mat-edge">+{playerEdge}</span>}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="ds-badge" aria-live="polite">{gameStatus}</span>
+                  <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => repeatLastAnnouncement()} title="Repeat last spoken announcement">
+                    Repeat
+                  </button>
+                  <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => stopSpeaking()} title="Stop speaking">
+                    Stop
+                  </button>
+                </div>
+              </div>
             </div>
-
-
           </section>
 
-          <section className="side-section">
+          <section className="side-section vc-right-rail">
+            <div className="ds-tabs vc-rail-tabs" role="tablist" aria-label="Game panel view">
+              {([
+                { id: "all", label: "Overview" },
+                { id: "moves", label: "Moves" },
+                { id: "coach", label: "Coach" },
+                { id: "tools", label: "PGN & Study" },
+              ] as const).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === t.id}
+                  className="ds-tab"
+                  onClick={() => setRightTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             {handsFreeMode && (
               <section className="card handsfree-card" aria-labelledby="handsfree-title">
                 <h2 id="handsfree-title" className="card-title">Hands-free controls</h2>
@@ -1494,13 +1606,13 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </div>
               </div>
             )}
-            {beginnerMode && <BeginnerPanel
+            {beginnerMode && (rightTab === "all" || rightTab === "coach") && <BeginnerPanel
               difficulty={difficulty} onDifficulty={setDifficulty}
               hints={hintsEnabled} onHints={updateHints}
               legal={legalHighlights} onLegal={setLegalHighlights}
               feedback={coachFeedback} messages={coachMessages} onAsk={askCoach}
             />}
-            <div className="card moves-card">
+            {(rightTab === "all" || rightTab === "moves") && <div className="card moves-card">
               <div className="card-header">
                 <span className="card-title">Moves</span>
               </div>
@@ -1538,8 +1650,8 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                   </ol>
                 )}
               </div>
-            </div>
-            <section className="card pgn-card" aria-labelledby="pgn-heading">
+            </div>}
+            {(rightTab === "all" || rightTab === "tools") && <section className="card pgn-card" aria-labelledby="pgn-heading">
               <div className="card-header">
                 <h2 id="pgn-heading" className="card-title">PGN &amp; Saved Game</h2>
               </div>
@@ -1565,8 +1677,8 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </button>
               </div>
               {pgnStatus && <p className="pgn-status" role="status">{pgnStatus}</p>}
-            </section>
-            <LearningPracticePanel
+            </section>}
+            {(rightTab === "all" || rightTab === "tools" || rightTab === "coach") && <LearningPracticePanel
               profile={learningProfile}
               exercise={activeExercise}
               intelligenceMode={intelligenceMode}
@@ -1606,7 +1718,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 }
                 recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
               }}
-            />
+            />}
           </section>
         </main>
 

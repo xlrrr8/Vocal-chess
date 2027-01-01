@@ -13,10 +13,15 @@ const ModeSelection: React.FC = () => {
   return (
     <div className="mode-page">
       <main id="main-content" className="mode-shell" tabIndex={-1} aria-labelledby="mode-title">
-        <div className="mode-navigation">
-          <Link to="/" className="ghost-btn back-btn">
-            <span className="back-arrow" aria-hidden="true">←</span> Back to Home
+        <div className="mode-navigation" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+          <Link to="/" className="ds-btn ds-btn-secondary ds-btn-sm">
+            ← Back to Home
           </Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link to="/assistant" className="ds-btn ds-btn-ghost ds-btn-sm">AI Assistant</Link>
+            <Link to="/history" className="ds-btn ds-btn-ghost ds-btn-sm">History &amp; Stats</Link>
+            <Link to="/settings" className="ds-btn ds-btn-secondary ds-btn-sm">Board &amp; Voice</Link>
+          </div>
         </div>
 
         <header className="mode-intro">

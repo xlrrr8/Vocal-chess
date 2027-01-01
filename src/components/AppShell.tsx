@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../platform/auth/AuthContext";
+import { usePreferences } from "../platform/preferences/PreferencesContext";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -19,11 +20,13 @@ const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard", icon: "◫" },
   { to: "/assistant", label: "AI Assistant", icon: "✦" },
   { to: "/history", label: "History & Stats", icon: "◴" },
+  { to: "/settings", label: "Settings & Voice", icon: "◈" },
 ];
 
 const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
   const { pathname } = useLocation();
   const { isAuthenticated, user, hasMinRole } = useAuth();
+  const { effectiveTheme, updateAppearance } = usePreferences();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [navOpen, setNavOpen] = useState(false);
 
@@ -50,11 +53,11 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
           <span className="vc-brand-mark" aria-hidden="true">♞</span>
           <div>
             <strong>Vocal Chess</strong>
-            <span className="vc-version-pill">3.0</span>
+            <span className="vc-version-pill">3.1</span>
           </div>
           <button
             type="button"
-            className="ghost-btn vc-nav-toggle"
+            className="ds-btn ds-btn-secondary ds-btn-sm vc-nav-toggle"
             aria-expanded={navOpen}
             aria-label="Toggle navigation menu"
             onClick={() => setNavOpen((v) => !v)}
@@ -91,8 +94,16 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
         </nav>
 
         <div className="vc-sidebar-footer">
+          <button
+            type="button"
+            className="ds-btn ds-btn-secondary ds-btn-sm"
+            style={{ width: "100%" }}
+            onClick={() => updateAppearance({ uiTheme: effectiveTheme === "dark" ? "light" : "dark" })}
+          >
+            {effectiveTheme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+          </button>
           {installPrompt && (
-            <button type="button" className="primary-btn vc-install-btn" onClick={() => void handleInstall()}>
+            <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" style={{ width: "100%" }} onClick={() => void handleInstall()}>
               Install App
             </button>
           )}
@@ -114,9 +125,14 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <Link to="/modes" className="primary-btn" style={{ textDecoration: "none", padding: "10px 22px", fontSize: "0.9rem" }}>
-            Play Chess →
-          </Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link to="/settings" className="ds-btn ds-btn-secondary">
+              Customize
+            </Link>
+            <Link to="/modes" className="ds-btn ds-btn-primary">
+              Play Chess →
+            </Link>
+          </div>
         </header>
         {children}
       </main>
