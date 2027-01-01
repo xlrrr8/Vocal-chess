@@ -444,14 +444,18 @@
 
 /* Unify legacy primary buttons, auth tabs, and assistant badges into Atelier brass (zero neon glow) */
 .primary-btn,
-.auth-tab.active {
+.auth-tab.active,
+.auth-tabs .active-toggle,
+.auth-tabs button[aria-selected="true"] {
   background: var(--ds-accent) !important;
   border-color: var(--ds-accent) !important;
   color: #ffffff !important;
   box-shadow: none !important;
 }
 .primary-btn:hover:not(:disabled),
-.auth-tab.active:hover {
+.auth-tab.active:hover,
+.auth-tabs .active-toggle:hover,
+.auth-tabs button[aria-selected="true"]:hover {
   background: var(--ds-accent-hover) !important;
   border-color: var(--ds-accent-hover) !important;
 }
@@ -520,6 +524,21 @@
   }
   .v4-hero-2d-fallback .board-grid-container {
     --board-dim: min(260px, 78vw);
+  }
+  .ds-tabs {
+    flex-wrap: wrap;
+    max-width: 100% !important;
+  }
+  .vc-customizer-grid,
+  .vc-settings-two-col {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .vc-mini-board {
+    max-width: 100%;
+    width: min(280px, 100%);
+  }
+  .v4-gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
   }
 }
 @media (prefers-reduced-motion: reduce) {

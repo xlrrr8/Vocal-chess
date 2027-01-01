@@ -42,6 +42,7 @@ function compileTs(relPath) {
 const prefsStore = require(compileTs("src/platform/preferences/preferencesStore.ts"));
 const boardThemes = require(compileTs("src/chess/boardThemes.ts"));
 const ttsFormat = require(compileTs("src/voice/ttsFormat.ts"));
+compileTs("src/voice/kokoroAdapter.ts");
 const narration = require(compileTs("src/voice/narrationService.ts"));
 
 process.on("exit", () => {

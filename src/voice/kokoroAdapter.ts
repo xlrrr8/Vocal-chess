@@ -94,6 +94,10 @@ export function getKokoroRuntimeStatus(): { status: KokoroRuntimeStatus; backend
   return { status: runtimeStatus, backend: loadedBackend };
 }
 
+export function isKokoroReady(): boolean {
+  return runtimeStatus === "ready" && loadedInstance !== null;
+}
+
 export function getKokoroOptIn(): { enabled: boolean; voiceId: string } {
   if (typeof window === "undefined") return { enabled: false, voiceId: "af_heart" };
   try {

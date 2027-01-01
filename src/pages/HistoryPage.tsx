@@ -48,10 +48,10 @@ const HistoryPage: React.FC = () => {
                 const width = Math.max(6, (bar.value / maxErr) * 200);
                 return (
                   <g key={bar.label}>
-                    <text x="0" y={y + 18} fill="#cbd5e1" fontSize="13">{bar.label}</text>
-                    <rect x="108" y={y + 2} width="200" height="22" rx="6" fill="rgba(255,255,255,0.06)" />
+                    <text x="0" y={y + 18} fill="var(--ds-text-secondary)" fontSize="13">{bar.label}</text>
+                    <rect x="108" y={y + 2} width="200" height="22" rx="6" fill="var(--ds-border)" />
                     <rect x="108" y={y + 2} width={width} height="22" rx="6" fill={bar.color} />
-                    <text x="318" y={y + 18} fill="#f8fafc" fontSize="13" fontWeight="700">{bar.value}</text>
+                    <text x="318" y={y + 18} fill="var(--ds-text)" fontSize="13" fontWeight="700">{bar.value}</text>
                   </g>
                 );
               })}
@@ -72,10 +72,10 @@ const HistoryPage: React.FC = () => {
                 const width = Math.max(8, (count / maxOpening) * 220);
                 return (
                   <g key={op}>
-                    <text x="0" y={y + 15} fill="#cbd5e1" fontSize="13" fontWeight="600">{op}</text>
-                    <rect x="75" y={y} width="220" height="20" rx="6" fill="rgba(255,255,255,0.06)" />
-                    <rect x="75" y={y} width={width} height="20" rx="6" fill="#6366f1" />
-                    <text x="308" y={y + 15} fill="#f8fafc" fontSize="13">{count}x</text>
+                    <text x="0" y={y + 15} fill="var(--ds-text-secondary)" fontSize="13" fontWeight="600">{op}</text>
+                    <rect x="75" y={y} width="220" height="20" rx="6" fill="var(--ds-border)" />
+                    <rect x="75" y={y} width={width} height="20" rx="6" fill="var(--ds-accent)" />
+                    <text x="308" y={y + 15} fill="var(--ds-text)" fontSize="13">{count}x</text>
                   </g>
                 );
               })}

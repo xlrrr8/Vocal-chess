@@ -109,5 +109,22 @@ describe("Vocal Chess 4.0 Phase 2 — Unified Navigation, Galleries & Hygiene", 
     assert.match(gameSrc, /detectWebGLSupport/);
     assert.match(gameSrc, /BoardThemeGallery/);
     assert.doesNotMatch(vcSrc, /^export\s+(?!default\b)/m, "VoiceController.tsx must stay default-only export");
+
+    // Verify real live narration routes through Kokoro-82M when enabled & ready (with echo-guard & fallback)
+    const narrationSrc = fs.readFileSync(path.join(REPO_ROOT, "src/voice/narrationService.ts"), "utf8");
+    assert.match(narrationSrc, /speakWithKokoro/);
+    assert.match(narrationSrc, /isKokoroReady/);
+    assert.match(narrationSrc, /speakWithBrowserFallback/);
+    assert.match(narrationSrc, /vocal-chess-narration/);
+
+    // Verify no legacy indigo chart fills or purple Auth active pills remain
+    const historySrc = fs.readFileSync(path.join(REPO_ROOT, "src/pages/HistoryPage.tsx"), "utf8");
+    const authSrc = fs.readFileSync(path.join(REPO_ROOT, "src/pages/AuthPage.tsx"), "utf8");
+    const assistantSrc = fs.readFileSync(path.join(REPO_ROOT, "src/pages/AssistantPage.tsx"), "utf8");
+    const appCss = fs.readFileSync(path.join(REPO_ROOT, "src/design-system/v4-app.css"), "utf8");
+    assert.doesNotMatch(historySrc, /#6366f1/);
+    assert.doesNotMatch(assistantSrc, /#a5b4fc/);
+    assert.match(authSrc, /Requires Google OAuth provider/);
+    assert.match(appCss, /button\[aria-selected="true"\]/);
   });
 });

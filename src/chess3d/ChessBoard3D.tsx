@@ -202,12 +202,12 @@ const SceneContent: React.FC<SceneContentProps> = ({
         animations={animations}
       />
 
-      {/* Studio 3-point lighting with warm key, cool fill, and brass rim highlight */}
-      <hemisphereLight args={["#f7f4ee", "#2e241b", effectiveQuality.environment ? 0.65 : 1.05]} />
+      {/* Studio 3-point lighting with warm key, cool fill, and gleaming rim highlight for dark pieces */}
+      <hemisphereLight args={["#faf6f0", "#302419", effectiveQuality.environment ? 0.72 : 1.08]} />
       <directionalLight
-        position={[6.5, 11.5, 6.2]}
-        intensity={effectiveQuality.environment ? 2.1 : 1.85}
-        color="#fff6e6"
+        position={[7.0, 12.0, 6.4]}
+        intensity={effectiveQuality.environment ? 2.25 : 1.9}
+        color="#fff6e4"
         castShadow={effectiveQuality.shadows}
         shadow-mapSize={[effectiveQuality.shadowMapSize, effectiveQuality.shadowMapSize]}
         shadow-camera-left={-6.5}
@@ -216,18 +216,18 @@ const SceneContent: React.FC<SceneContentProps> = ({
         shadow-camera-bottom={-6.5}
         shadow-camera-near={1}
         shadow-camera-far={28}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.025}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.022}
       />
-      <directionalLight position={[-6.8, 5.2, -7.2]} intensity={0.85} color="#f0c888" />
-      <directionalLight position={[4.5, 3.8, -6.5]} intensity={0.45} color="#9fc2ea" />
+      <directionalLight position={[-7.2, 5.8, -7.6]} intensity={1.08} color="#f5cf8f" />
+      <directionalLight position={[5.2, 4.2, -6.8]} intensity={0.62} color="#a9cbf2" />
 
       {/* Procedural softbox reflections (zero external HDRI download!) */}
       {effectiveQuality.environment && (
         <Environment resolution={128} frames={1}>
-          <Lightformer form="rect" intensity={2.2} color="#fff5e0" position={[0, 8, 2]} rotation={[Math.PI / 2, 0, 0]} scale={[12, 8, 1]} />
-          <Lightformer form="rect" intensity={1.1} color="#dce8f8" position={[-8, 4, -4]} rotation={[0, Math.PI / 3, 0]} scale={[8, 6, 1]} />
-          <Lightformer form="ring" intensity={1.5} color="#f2c478" position={[7, 5, -5]} rotation={[0, -Math.PI / 3, 0]} scale={5} />
+          <Lightformer form="rect" intensity={2.5} color="#fff5e0" position={[0, 8, 2]} rotation={[Math.PI / 2, 0, 0]} scale={[12, 8, 1]} />
+          <Lightformer form="rect" intensity={1.35} color="#e2edfb" position={[-8, 4.5, -4]} rotation={[0, Math.PI / 3, 0]} scale={[8, 6, 1]} />
+          <Lightformer form="ring" intensity={1.85} color="#f5ca7a" position={[7, 5, -5]} rotation={[0, -Math.PI / 3, 0]} scale={5} />
         </Environment>
       )}
 

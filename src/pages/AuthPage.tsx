@@ -153,9 +153,14 @@ const AuthPage: React.FC = () => {
 
           <div className="auth-oauth-row">
             {googleUrl ? (
-              <a href={googleUrl} className="ghost-btn" style={{ width: "100%", justifyContent: "center" }}>
-                Continue with Google (Supabase OAuth)
-              </a>
+              <>
+                <a href={googleUrl} className="ghost-btn" style={{ width: "100%", justifyContent: "center" }}>
+                  Continue with Google (Supabase OAuth)
+                </a>
+                <p className="analysis-note" style={{ marginTop: 6, marginBottom: 0 }}>
+                  Requires Google OAuth provider to be enabled in your Supabase Auth project settings.
+                </p>
+              </>
             ) : (
               <p className="analysis-note">
                 Google OAuth unlocks automatically when free Supabase Auth credentials (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) are configured.

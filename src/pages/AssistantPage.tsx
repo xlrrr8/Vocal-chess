@@ -127,7 +127,7 @@ const AssistantPage: React.FC = () => {
 
         <p className="analysis-note" style={{ marginTop: 10 }}>
           Voice input is always available in the top bar (or press <strong>Ctrl+M</strong>). For live Stockfish board evaluations and move hints, open{" "}
-          <Link to="/game/beginner" style={{ color: "#a5b4fc" }}>Beginner Mode</Link>.
+          <Link to="/game/beginner" style={{ color: "var(--ds-accent-text)" }}>Beginner Mode</Link>.
         </p>
       </div>
     </AppShell>

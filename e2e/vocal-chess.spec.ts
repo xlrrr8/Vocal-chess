@@ -202,7 +202,7 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await page.goto("/#/dashboard");
     await expect(page.getByRole("heading", { name: /Vocal Chess Account/i })).toBeVisible();
 
-    const isSupabaseLive = await page.getByText(/Supabase Auth/i).isVisible();
+    const isSupabaseLive = await page.getByText("Supabase Auth", { exact: true }).isVisible();
     if (isSupabaseLive) {
       // Do not create spam users in live Supabase during automated E2E; verify tabs & guest flow.
       await expect(page.getByRole("tab", { name: /Sign In/i })).toBeVisible();

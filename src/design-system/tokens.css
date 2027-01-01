@@ -1,4 +1,4 @@
-/* Vocal Chess 3.1 — Reusable Design System Tokens (Light & Dark Themes)
+/* Vocal Chess 4.0 — Reusable Design System Tokens (Light & Dark Themes)
  * Domain-agnostic: reusable verbatim in the AI Learning & Career Ecosystem.
  * Inspired by Chess.com, Lichess, and Linear usability — zero neon bloat,
  * crisp 1px borders, accessible contrast (>= 4.5:1), reduced-motion aware.
@@ -19,7 +19,7 @@
   /* Borders */
   --ds-border: #2b3142;
   --ds-border-strong: #3d455b;
-  --ds-border-focus: #818cf8;
+  --ds-border-focus: #d9a44b;
 
   /* Typography */
   --ds-text: #f1f5f9;
@@ -28,10 +28,10 @@
   --ds-text-inverse: #0f172a;
 
   /* Brand & Semantic */
-  --ds-accent: #5b6ef5;
-  --ds-accent-hover: #4f61e6;
-  --ds-accent-soft: rgba(91, 110, 245, 0.16);
-  --ds-accent-text: #c7d0ff;
+  --ds-accent: #c48e39;
+  --ds-accent-hover: #b37e2d;
+  --ds-accent-soft: rgba(196, 142, 57, 0.16);
+  --ds-accent-text: #e8c37e;
 
   --ds-success: #22c55e;
   --ds-success-soft: rgba(34, 197, 94, 0.15);
@@ -241,7 +241,7 @@
 }
 .ds-badge-accent {
   background: var(--ds-accent-soft);
-  border-color: rgba(91, 110, 245, 0.35);
+  border-color: rgba(196, 142, 57, 0.35);
   color: var(--ds-accent-text);
 }
 .ds-badge-success {

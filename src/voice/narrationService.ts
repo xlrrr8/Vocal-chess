@@ -10,6 +10,7 @@
 import type { VoiceNarrationPrefs, NarrationAccent } from "../platform/preferences/preferencesStore";
 import { createDefaultPreferences } from "../platform/preferences/preferencesStore";
 import { sanitizeForSpeech } from "./ttsFormat";
+import { cancelKokoro, getKokoroOptIn, isKokoroReady, speakWithKokoro } from "./kokoroAdapter";
 
 export type NarrationPriority = "low" | "normal" | "critical";
 export type NarrationCategory =
@@ -144,19 +145,23 @@ function isCategoryEnabled(category: NarrationCategory, prefs: VoiceNarrationPre
 }
 
 export function stopSpeaking(): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Ignore browser-specific cancel errors.
+  cancelKokoro();
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore browser-specific cancel errors.
+    }
   }
   isCurrentlySpeaking = false;
   activePriority = "low";
-  window.dispatchEvent(
-    new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
-      detail: { phase: "end", id: activeNarrationId },
-    })
-  );
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
+        detail: { phase: "end", id: activeNarrationId },
+      })
+    );
+  }
 }
 
 export interface AnnounceOptions {
@@ -225,18 +230,27 @@ export function announce(rawText: string, options: AnnounceOptions = {}): boolea
     })
   );
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = window.speechSynthesis.getVoices() || [];
-  const chosen = selectPreferredVoice(voices, prefs);
-  if (chosen) {
-    utterance.voice = chosen;
-    utterance.lang = chosen.lang;
-  } else {
-    utterance.lang = prefs.accent === "auto" ? "en-IN" : prefs.accent;
-  }
-  utterance.rate = prefs.rate;
-  utterance.pitch = prefs.pitch;
-  utterance.volume = prefs.volume;
+  const speakWithBrowserFallback = (targetSpeechId: number) => {
+    if (targetSpeechId !== activeNarrationId || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      notifyEnd();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices() || [];
+    const chosen = selectPreferredVoice(voices, prefs);
+    if (chosen) {
+      utterance.voice = chosen;
+      utterance.lang = chosen.lang;
+    } else {
+      utterance.lang = prefs.accent === "auto" ? "en-IN" : prefs.accent;
+    }
+    utterance.rate = prefs.rate;
+    utterance.pitch = prefs.pitch;
+    utterance.volume = prefs.volume;
+    utterance.onend = notifyEnd;
+    utterance.onerror = notifyEnd;
+    window.speechSynthesis.speak(utterance);
+  };
 
   let ended = false;
   let guardTimer: number | undefined;
@@ -256,11 +270,29 @@ export function announce(rawText: string, options: AnnounceOptions = {}): boolea
     );
   };
 
-  utterance.onend = notifyEnd;
-  utterance.onerror = notifyEnd;
   guardTimer = window.setTimeout(notifyEnd, maxDurationMs);
 
-  window.speechSynthesis.speak(utterance);
+  // Route real move/capture/check/checkmate/coaching narration through Kokoro-82M when enabled & ready,
+  // preserving full echo-guard start/end events and seamless Browser SpeechSynthesis fallback.
+  const kokoroCfg = getKokoroOptIn();
+  if (kokoroCfg.enabled && isKokoroReady()) {
+    cancelKokoro();
+    void speakWithKokoro(text, {
+      voiceId: kokoroCfg.voiceId,
+      speed: prefs.rate,
+      volume: prefs.volume,
+    }).then((played) => {
+      if (speechId !== activeNarrationId || ended) return;
+      if (played) {
+        notifyEnd();
+      } else {
+        speakWithBrowserFallback(speechId);
+      }
+    });
+    return true;
+  }
+
+  speakWithBrowserFallback(speechId);
   return true;
 }
 

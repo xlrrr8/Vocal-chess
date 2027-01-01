@@ -261,5 +261,16 @@ packages/ (future extraction)
 - **Optional Kokoro-82M Browser Neural TTS:** Implemented `src/voice/kokoroAdapter.ts` (`kokoro-js@1.2.1`, **Apache-2.0**, lazy CDN dynamic import so main bundle carries `0 kB` Kokoro overhead, disclosed `~86 MB` quantized ONNX download, WebGPU/WASM device check, live progress, explicit opt-in card in `VoiceSettingsPanel.tsx`, automatic Browser `SpeechSynthesis` fallback). Verified baseline `.wav` audio samples remain in `docs/audio-samples/`.
 - **Verification:** `typecheck` PASS (`0` errors), `vite build` PASS (main chunk `178.59 kB` gzipped, lazy `ChessBoard3D` chunk `256.88 kB` gzipped, removed 1.15 MB unused legacy PNGs), `npm audit` **`0 vulnerabilities`**, `npm test` **17/17 Node suites passed** (including `tests/v4-phase2.cjs` `5/5`), `npm run test:e2e` **9/9 Chromium E2E passed**, `11` real screenshots captured in `docs/screenshots/v4-phase2/` (`0` console errors, `0` mobile overflow at `390×844`).
 
+---
+
+### Vocal Chess 4.0 — Final Polish, Live Kokoro Routing & 32-Check QA Matrix *(Complete — Ready for Final Independent Review)*
+- **Zero Legacy Purple Sweep:** Replaced remaining `#5b6ef5`, `#6366f1`, `#818cf8`, `#a5b4fc`, and `rgba(91, 110, 245, ...)` tokens across `tokens.css`, `v31-overrides.css`, `v32-workspace.css`, `HistoryPage.tsx`, `AssistantPage.tsx`, `DashboardPage.tsx`, and `AuthPage.tsx` (`aria-selected="true"` brass tabs + honest Google OAuth configuration note). Light-theme SVG chart text/tracks now use `var(--ds-text)` / `var(--ds-border)`.
+- **Live Kokoro-82M Narration Routing (`src/voice/narrationService.ts` + `src/voice/kokoroAdapter.ts`):** When opted-in and loaded, EVERY real `announce(...)` call (moves, captures, checks, checkmate, coaching, hints, navigation) routes through `speakWithKokoro()` while preserving `vocal-chess-narration` start/end echo-guard events and seamless fallback to Browser `SpeechSynthesis`.
+- **3D Studio Lighting Polish (`src/chess3d/ChessBoard3D.tsx`):** Tuned warm key sunlight (`2.25`), brass rim highlight (`1.08`), cool sky fill (`0.62`), and `<Lightformer>` softbox intensities for stronger separation on dark ebony/walnut/obsidian pieces.
+- **32-Check Visual QA Matrix (`scripts/capture-v4-final-qa.mjs`):** **32 / 32 route × viewport checks passed** (`home`, `modes`, `game2d`, `game3d`, `assistant`, `history`, `settings`, `auth` × `1440×900`, `1280×720`, `768×1024`, `390×844`) — **`QA_OVERFLOW_FAILURES=[]`** (fixed `390×844` `settings` tabs/customizer wrap), **`QA_CONSOLE_ERRORS=[]`**, screenshots saved in `docs/screenshots/v4-final-qa/`.
+- **Build & Tests:** `typecheck` PASS (`0` errors), `vite build` PASS (`index` `178.71 kB` gzipped; lazy `ChessBoard3D` `256.89 kB` gzipped), `npm audit` **`0 vulnerabilities`**, `npm test` **17/17 Node suites passed**, `npm run test:e2e` **9/9 Chromium E2E passed**.
+- **Strict Isolation:** Production `main` (`v3.0.0`), database records, RLS policies, admin-only Preview AI, and atomic quotas remain completely untouched. Expenditure: **₹0**.
+
+
 
 

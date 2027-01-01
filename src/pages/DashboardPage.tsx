@@ -242,10 +242,10 @@ const DashboardPage: React.FC = () => {
                 const width = Math.max(6, (bar.value / maxErr) * 200);
                 return (
                   <g key={bar.label}>
-                    <text x="0" y={y + 16} fill="#cbd5e1" fontSize="13">{bar.label}</text>
-                    <rect x="108" y={y + 2} width="200" height="20" rx="6" fill="rgba(255,255,255,0.06)" />
+                    <text x="0" y={y + 16} fill="var(--ds-text-secondary)" fontSize="13">{bar.label}</text>
+                    <rect x="108" y={y + 2} width="200" height="20" rx="6" fill="var(--ds-border)" />
                     <rect x="108" y={y + 2} width={width} height="20" rx="6" fill={bar.color} />
-                    <text x="318" y={y + 16} fill="#f8fafc" fontSize="13" fontWeight="700">{bar.value}</text>
+                    <text x="318" y={y + 16} fill="var(--ds-text)" fontSize="13" fontWeight="700">{bar.value}</text>
                   </g>
                 );
               })}
