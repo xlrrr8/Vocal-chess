@@ -11,6 +11,14 @@ import { clearSyncQueueForUser } from "../platform/sync/syncEngine";
 import { createEmptyLearningProfile, loadLearningProfile, saveLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { GAME_MODES } from "../gameModes";
+import {
+  CHESS_AVATARS,
+  computeAchievements,
+  getAvatarSpec,
+  loadProfileExtras,
+  saveProfileExtras,
+} from "../platform/profile/userProfileExtras";
+import type { AvatarId } from "../platform/profile/userProfileExtras";
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -20,6 +28,11 @@ const DashboardPage: React.FC = () => {
   const [refreshTick, setRefreshTick] = useState(0);
   const [cloudMemory, setCloudMemory] = useState<MemoryEntry[]>([]);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [profileExtras, setProfileExtras] = useState(() => loadProfileExtras(user.id));
+
+  useEffect(() => {
+    setProfileExtras(loadProfileExtras(user.id));
+  }, [user.id]);
 
   useEffect(() => {
     setNameInput(user.displayName);
@@ -40,6 +53,11 @@ const DashboardPage: React.FC = () => {
     () => (cloudMemory.length ? cloudMemory : loadAccountMemory(user.id)),
     [cloudMemory, user.id, refreshTick]
   );
+  const achievements = useMemo(
+    () => computeAchievements(profile, memoryEntries.length),
+    [profile, memoryEntries.length]
+  );
+  const activeAvatar = getAvatarSpec(profileExtras.avatarId);
 
   const topOpenings = Object.entries(profile.openingHabits).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const topWeaknesses = Object.entries(profile.recurringWeaknesses).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -271,12 +289,77 @@ const DashboardPage: React.FC = () => {
           )}
         </section>
 
+        <section className="card pgn-card" style={{ gridColumn: "1 / -1" }}>
+          <div className="card-header">
+            <h2 className="card-title">Achievements ({achievements.filter((a) => a.unlocked).length} / {achievements.length})</h2>
+            <span className="ds-badge">Earned from real activity only</span>
+          </div>
+          <div className="v4-achievements-grid" style={{ marginTop: 10 }}>
+            {achievements.map((ach) => (
+              <div key={ach.id} className={`v4-achievement-card ${ach.unlocked ? "v4-achievement-unlocked" : ""}`}>
+                <span className="v4-ach-badge" aria-hidden="true">{ach.badge}</span>
+                <div className="v4-ach-meta">
+                  <strong>{ach.title}</strong>
+                  <span>{ach.description}</span>
+                  <small>{ach.unlocked ? "Unlocked" : ach.progressText}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="card pgn-card">
-          <h2 className="card-title">Profile Settings</h2>
+          <h2 className="card-title">Profile &amp; Avatar</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            <span
+              className="vc-avatar"
+              aria-hidden="true"
+              style={{
+                width: 48,
+                height: 48,
+                fontSize: "1.5rem",
+                background: activeAvatar.bg,
+                color: activeAvatar.accent,
+                border: `1.5px solid ${activeAvatar.accent}77`,
+              }}
+            >
+              {activeAvatar.glyph}
+            </span>
+            <div>
+              <strong>{user.displayName}</strong>
+              <p className="analysis-note" style={{ margin: 0 }}>{activeAvatar.label}</p>
+            </div>
+          </div>
+          <div className="v4-avatar-picker" role="radiogroup" aria-label="Choose chess avatar" style={{ marginBottom: 12 }}>
+            {CHESS_AVATARS.map((av) => (
+              <button
+                key={av.id}
+                type="button"
+                role="radio"
+                aria-checked={profileExtras.avatarId === av.id}
+                aria-label={av.label}
+                title={av.label}
+                className={`v4-avatar-btn ${profileExtras.avatarId === av.id ? "v4-avatar-active" : ""}`}
+                style={{ background: av.bg, color: av.accent }}
+                onClick={() => setProfileExtras(saveProfileExtras(user.id, { ...profileExtras, avatarId: av.id as AvatarId }))}
+              >
+                {av.glyph}
+              </button>
+            ))}
+          </div>
           <form className="auth-form" onSubmit={handleSaveName}>
             <label className="auth-field">
               <span>Display name</span>
               <input type="text" maxLength={80} value={nameInput} onChange={(e) => setNameInput(e.target.value)} />
+            </label>
+            <label className="auth-field">
+              <span>Study goal</span>
+              <input
+                type="text"
+                maxLength={160}
+                value={profileExtras.studyGoal}
+                onChange={(e) => setProfileExtras(saveProfileExtras(user.id, { ...profileExtras, studyGoal: e.target.value }))}
+              />
             </label>
             <button type="submit" className="ghost-btn">Save Profile</button>
           </form>

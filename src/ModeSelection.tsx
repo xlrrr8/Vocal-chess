@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import AppShell from "./components/AppShell";
 import { GAME_MODES, MODE_ORDER } from "./gameModes";
 
 const ModeSelection: React.FC = () => {
@@ -11,51 +12,43 @@ const ModeSelection: React.FC = () => {
   }, []);
 
   return (
-    <div className="mode-page">
-      <main id="main-content" className="mode-shell" tabIndex={-1} aria-labelledby="mode-title">
-        <div className="mode-navigation" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-          <Link to="/" className="ds-btn ds-btn-secondary ds-btn-sm">
-            ← Back to Home
-          </Link>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link to="/assistant" className="ds-btn ds-btn-ghost ds-btn-sm">AI Assistant</Link>
-            <Link to="/history" className="ds-btn ds-btn-ghost ds-btn-sm">History &amp; Stats</Link>
-            <Link to="/settings" className="ds-btn ds-btn-secondary ds-btn-sm">Board &amp; Voice</Link>
-          </div>
-        </div>
+    <AppShell
+      title="Choose your mode"
+      subtitle="Select how you want to play Vocal Chess. Launch directly in interactive 3D or accessible 2D."
+    >
+      <h2 ref={titleRef} tabIndex={-1} className="sr-only">
+        Available gameplay modes
+      </h2>
+      <div className="v4-modes-grid">
+        {MODE_ORDER.map((mode, index) => {
+          const config = GAME_MODES[mode];
+          return (
+            <article key={mode} className="v4-mode-card" data-mode={mode}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span className="v4-bento-icon" aria-hidden="true">{config.symbol}</span>
+                <span className="ds-badge">Option {index + 1}</span>
+              </div>
+              <h2>{config.title}</h2>
+              <p>{config.description}</p>
+              <div className="v4-mode-actions">
+                <Link to={`/game/${mode}?view=3d`} className="ds-btn ds-btn-primary ds-btn-sm">
+                  Play in 3D →
+                </Link>
+                <Link to={`/game/${mode}?view=2d`} className="ds-btn ds-btn-secondary ds-btn-sm">
+                  Play in 2D
+                </Link>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
-        <header className="mode-intro">
-          <h1 id="mode-title" ref={titleRef} tabIndex={-1}>Choose your mode</h1>
-          <p>Select how you want to play Vocal Chess. Say a mode name or its option number.</p>
-        </header>
-
-        <div className="mode-grid">
-          {MODE_ORDER.map((mode, index) => {
-            const config = GAME_MODES[mode];
-            return (
-              <Link
-                key={mode}
-                to={`/game/${mode}`}
-                className="mode-option"
-                data-mode={mode}
-                aria-labelledby={`mode-name-${mode}`}
-                aria-describedby={`mode-description-${mode}`}
-              >
-                <span className="mode-symbol" aria-hidden="true">{config.symbol}</span>
-                <h2 id={`mode-name-${mode}`}>{config.title}</h2>
-                <p id={`mode-description-${mode}`}>{config.description}</p>
-                <span className="mode-action">Option {index + 1} · Select mode <span aria-hidden="true">→</span></span>
-              </Link>
-            );
-          })}
-        </div>
-
-        <p className="mode-stage-note">
-          Visually Impaired mode includes spoken board assistance and keyboard navigation.
-          Physically Disabled mode includes hands-free game controls. Beginner mode includes an offline coach, legal move highlights, and computer difficulty settings.
-        </p>
-      </main>
-    </div>
+      <p className="ds-card-subtitle" style={{ marginTop: 20 }}>
+        Visually Impaired mode includes spoken board assistance and full keyboard arrow navigation in 2D.
+        Physically Disabled mode includes hands-free game controls. Beginner mode includes an offline coach,
+        legal move highlights, and configurable Stockfish difficulty.
+      </p>
+    </AppShell>
   );
 };
 

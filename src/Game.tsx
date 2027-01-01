@@ -29,6 +29,8 @@ import { usePreferences } from "./platform/preferences/PreferencesContext";
 import { ChessPieceSvg, PIECE_STYLES } from "./chess/pieceStyles";
 import { BOARD_THEMES } from "./chess/boardThemes";
 import { CAMERA_PRESETS } from "./chess3d/cameraPresets";
+import { detectWebGLSupport } from "./chess3d/webglDetect";
+import { BoardThemeGallery, PieceStyleGallery } from "./components/VisualGalleries";
 import type { BoardThemeId, CameraPresetPref, GraphicsQualityPref, PieceStyleId } from "./platform/preferences/preferencesStore";
 const ChessBoard3D = React.lazy(() => import("./chess3d/ChessBoard3D"));
 import { CONTROL_HELP, confirmation, parseControl } from "./handsFreeCommands";
@@ -184,6 +186,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const { prefs, effectiveTheme, updateAppearance } = usePreferences();
   const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
   const [quickCustomizeOpen, setQuickCustomizeOpen] = useState(false);
+  const webglSupport = useMemo(() => detectWebGLSupport(), []);
   const [webglFallbackMsg, setWebglFallbackMsg] = useState("");
   const [viewModeOverride, setViewModeOverride] = useState<"2d" | "3d" | null>(() => {
     try {
@@ -193,12 +196,27 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     } catch {}
     return null;
   });
-  const activeViewMode: "2d" | "3d" = viewModeOverride ?? prefs.appearance.boardViewMode;
+  const requestedViewMode: "2d" | "3d" = viewModeOverride ?? prefs.appearance.boardViewMode;
+  const activeViewMode: "2d" | "3d" =
+    requestedViewMode === "3d" && !webglSupport.supported ? "2d" : requestedViewMode;
+  useEffect(() => {
+    if (requestedViewMode === "3d" && !webglSupport.supported) {
+      setWebglFallbackMsg(
+        `3D graphics unavailable in this browser (${webglSupport.reason || "WebGL disabled"}) — using accessible 2D board automatically.`
+      );
+    }
+  }, [requestedViewMode, webglSupport.supported, webglSupport.reason]);
   const reducedMotion =
     typeof window !== "undefined" &&
     Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const effectiveAnimations = prefs.appearance.animations && !reducedMotion;
   const setViewMode = (next: "2d" | "3d") => {
+    if (next === "3d" && !webglSupport.supported) {
+      setWebglFallbackMsg(
+        `3D graphics unavailable in this browser (${webglSupport.reason || "WebGL disabled"}) — staying on accessible 2D board.`
+      );
+      return;
+    }
     setWebglFallbackMsg("");
     setViewModeOverride(next);
     updateAppearance({ boardViewMode: next });
@@ -1638,52 +1656,63 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
             )}
             {quickCustomizeOpen && (
-              <div className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization">
-                <label>
-                  <span>Board theme</span>
-                  <select
-                    value={prefs.appearance.boardTheme}
-                    onChange={(e) => updateAppearance({ boardTheme: e.target.value as BoardThemeId })}
-                  >
-                    {BOARD_THEMES.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Piece style</span>
-                  <select
-                    value={prefs.appearance.pieceStyle}
-                    onChange={(e) => updateAppearance({ pieceStyle: e.target.value as PieceStyleId })}
-                  >
-                    {PIECE_STYLES.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>3D Camera</span>
-                  <select
-                    value={prefs.appearance.cameraPreset}
-                    onChange={(e) => updateAppearance({ cameraPreset: e.target.value as CameraPresetPref })}
-                  >
-                    {CAMERA_PRESETS.map((c) => (
-                      <option key={c.id} value={c.id}>{c.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>3D Quality</span>
-                  <select
-                    value={prefs.appearance.graphicsQuality}
-                    onChange={(e) => updateAppearance({ graphicsQuality: e.target.value as GraphicsQualityPref })}
-                  >
-                    <option value="auto">Auto (Adaptive)</option>
-                    <option value="high">High (Shadows + Reflections)</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="lite">Lite (Fast / Low GPU)</option>
-                  </select>
-                </label>
+              <div className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization" style={{ gridTemplateColumns: "1fr" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                  <label>
+                    <span>Board theme</span>
+                    <select
+                      value={prefs.appearance.boardTheme}
+                      onChange={(e) => updateAppearance({ boardTheme: e.target.value as BoardThemeId })}
+                    >
+                      {BOARD_THEMES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Piece style</span>
+                    <select
+                      value={prefs.appearance.pieceStyle}
+                      onChange={(e) => updateAppearance({ pieceStyle: e.target.value as PieceStyleId })}
+                    >
+                      {PIECE_STYLES.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>3D Camera</span>
+                    <select
+                      value={prefs.appearance.cameraPreset}
+                      onChange={(e) => updateAppearance({ cameraPreset: e.target.value as CameraPresetPref })}
+                    >
+                      {CAMERA_PRESETS.map((c) => (
+                        <option key={c.id} value={c.id}>{c.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>3D Quality</span>
+                    <select
+                      value={prefs.appearance.graphicsQuality}
+                      onChange={(e) => updateAppearance({ graphicsQuality: e.target.value as GraphicsQualityPref })}
+                    >
+                      <option value="auto">Auto (Adaptive)</option>
+                      <option value="high">High (Shadows + Reflections)</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="lite">Lite (Fast / Low GPU)</option>
+                    </select>
+                  </label>
+                </div>
+                <details style={{ marginTop: 4 }}>
+                  <summary style={{ cursor: "pointer", fontSize: "0.76rem", color: "var(--ds-accent-text)", fontWeight: 600 }}>
+                    Visual board &amp; piece preview gallery
+                  </summary>
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+                    <BoardThemeGallery compact value={prefs.appearance.boardTheme} onChange={(boardTheme) => updateAppearance({ boardTheme })} />
+                    <PieceStyleGallery compact value={prefs.appearance.pieceStyle} boardTheme={prefs.appearance.boardTheme} onChange={(pieceStyle) => updateAppearance({ pieceStyle })} />
+                  </div>
+                </details>
               </div>
             )}
             {activeViewMode === "3d" && (

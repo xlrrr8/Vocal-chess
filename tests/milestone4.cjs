@@ -252,6 +252,7 @@ describe("Underpromotion legality & smoke-script safety guard", () => {
 
   it("verifies Milestone 4 accessibility wiring across key source files", () => {
     const appSrc = fs.readFileSync(path.join(REPO_ROOT, "src/App.tsx"), "utf8");
+    const appShellSrc = fs.readFileSync(path.join(REPO_ROOT, "src/components/AppShell.tsx"), "utf8");
     const homeSrc = fs.readFileSync(path.join(REPO_ROOT, "src/HomePage.tsx"), "utf8");
     const modeSrc = fs.readFileSync(path.join(REPO_ROOT, "src/ModeSelection.tsx"), "utf8");
     const gameSrc = fs.readFileSync(path.join(REPO_ROOT, "src/Game.tsx"), "utf8");
@@ -259,8 +260,9 @@ describe("Underpromotion legality & smoke-script safety guard", () => {
     const boardSrc = fs.readFileSync(path.join(REPO_ROOT, "src/ChessBoard.tsx"), "utf8");
 
     assert.match(appSrc, /className="skip-link"/);
-    assert.match(homeSrc, /<main id="main-content"/);
-    assert.match(modeSrc, /<main id="main-content"/);
+    assert.match(appShellSrc, /<main id="main-content"/);
+    assert.match(homeSrc, /<AppShell/);
+    assert.match(modeSrc, /<AppShell/);
     assert.match(gameSrc, /<main id="main-content"/);
     assert.match(gameSrc, /PromotionDialog/);
     assert.match(gameSrc, /learningProfile,/);

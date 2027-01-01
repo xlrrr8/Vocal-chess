@@ -1,104 +1,95 @@
 import React, { useEffect } from "react";
 import { Link } from "react-router-dom";
-import knightHero from "./assets/hero_knight.png";
-import abstractWaves from "./assets/abstract_waves.png";
+import AppShell from "./components/AppShell";
+import Hero3DShowcase from "./chess3d/Hero3DShowcase";
+import { GAME_MODES, MODE_ORDER } from "./gameModes";
 
 const HomePage: React.FC = () => {
-    useEffect(() => { document.title = "Vocal Chess"; }, []);
-    return (
-        <div className="home-page">
-            <div className="home-container">
-                <main id="main-content" tabIndex={-1}>
-                {/* Hero Section */}
-                <section className="hero-section">
-                    <div className="hero-grid">
-              <div className="hero-content">
-                <div className="hero-badge">Vocal Chess 3.1</div>
-                <h1 className="hero-title">Vocal Chess</h1>
-                <p className="hero-subtitle">
-                  Accessible voice-first chess powered by Stockfish 19.0.2 WASM, natural spoken narration, customizable boards &amp; piece sets, and tool-grounded AI coaching.
-                </p>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <Link to="/modes" className="cta-button">
-                    <span>Start Playing</span>
-                    <span className="arrow">→</span>
-                  </Link>
-                  <Link to="/settings" className="ds-btn ds-btn-secondary ds-btn-lg">
-                    Customize Board &amp; Voice
-                  </Link>
-                </div>
-              </div>
-                        <div className="hero-image-container">
-                            <img
-                                src={abstractWaves}
-                                alt="Voice Abstract"
-                                className="hero-image"
-                            />
-                            <div className="hero-image-glow"></div>
-                        </div>
-                    </div>
-                </section>
+  useEffect(() => {
+    document.title = "Vocal Chess 4.0 — 3D Accessible Voice & AI Chess";
+  }, []);
 
-                {/* Features Section */}
-                <section className="description-section">
-                    <div className="description-grid">
-                        <div className="description-visual">
-                            <img
-                                src={knightHero}
-                                alt="Cyan Knight Hero"
-                                className="side-visual"
-                            />
-                        </div>
-                        <div className="description-content">
-                            <h2 className="section-title">Play Chess Your Way</h2>
-                            <div className="description-text">
-                                <p>
-                                    Vocal Chess is a modern implementation of the classic game, designed with a beautiful dark UI.
-                                    Play against the built-in AI engine or face off with a friend on the same board.
-                                </p>
-                            </div>
-                            <div className="instruction-grid">
-                                <div className="instruction-item">
-                                    <span className="instruction-icon">♟️</span>
-                                    <div>
-                                        <h4 className="instruction-title">Click to Move</h4>
-                                        <p>Select a piece and click a destination square to make your move.</p>
-                                    </div>
-                                </div>
-                                <div className="instruction-item">
-                                    <span className="instruction-icon">🎙️</span>
-                                    <div>
-                                        <h4 className="instruction-title">Voice Control</h4>
-                                        <p>Say natural chess commands like "knight to f3" using the available voice recognition engine.</p>
-                                    </div>
-                                </div>
-                                <div className="instruction-item">
-                                    <span className="instruction-icon">🤖</span>
-                                    <div>
-                                        <h4 className="instruction-title">AI Engine</h4>
-                                        <p>Stockfish 19.0.2 WASM engine with Minimax fallback and configurable difficulty.</p>
-                                    </div>
-                                </div>
-                                <div className="instruction-item">
-                                    <span className="instruction-icon">📊</span>
-                                    <div>
-                                        <h4 className="instruction-title">In-depth Analysis</h4>
-                                        <p>Review your games with real centipawn-loss calculations and tactical explanations.</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-                </main>
-
-                {/* Footer */}
-                <footer className="home-footer">
-                    <p>Built with React, TypeScript, chess.js, and Stockfish WASM</p>
-                </footer>
-            </div>
+  return (
+    <AppShell title="Vocal Chess" hideHeader>
+      <section className="v4-home-hero" aria-labelledby="v4-hero-title">
+        <div>
+          <span className="v4-hero-eyebrow">Vocal Chess 4.0 · ₹0 Open Stack</span>
+          <h1 id="v4-hero-title" className="v4-hero-heading">
+            Crafted 3D chess, built for your voice.
+          </h1>
+          <p className="v4-hero-copy">
+            Play on a sculpted procedural 3D board — or switch instantly to high-contrast 2D.
+            Powered by Stockfish 19.0.2 WASM, natural spoken narration, hands-free voice control,
+            and tool-grounded AI coaching.
+          </p>
+          <div className="v4-hero-ctas">
+            <Link to="/modes" className="ds-btn ds-btn-primary">
+              Start Playing →
+            </Link>
+            <Link to="/game/beginner?view=3d" className="ds-btn ds-btn-secondary">
+              Launch 3D Studio
+            </Link>
+            <Link to="/settings" className="ds-btn ds-btn-ghost">
+              Board &amp; Voice
+            </Link>
+          </div>
         </div>
-    );
+
+        <Hero3DShowcase />
+      </section>
+
+      <section className="v4-section" aria-labelledby="v4-pillars-heading">
+        <h2 id="v4-pillars-heading" className="v4-section-title">
+          Built for play, study, and accessibility
+        </h2>
+        <div className="v4-bento-grid">
+          <Link to="/game/beginner?view=3d" className="v4-bento-card">
+            <span className="v4-bento-icon" aria-hidden="true">◈</span>
+            <h3>Sculpted 3D &amp; 2D Parity</h3>
+            <p>7 procedural PBR board themes and 7 distinct piece sets with smooth move arcs and instant WebGL → 2D fallback.</p>
+          </Link>
+          <Link to="/settings" className="v4-bento-card">
+            <span className="v4-bento-icon" aria-hidden="true">♪</span>
+            <h3>Voice &amp; Natural Narration</h3>
+            <p>Offline Vosk, Groq Whisper, or Browser Speech recognition with echo suppression and optional Kokoro-82M neural TTS.</p>
+          </Link>
+          <Link to="/assistant" className="v4-bento-card">
+            <span className="v4-bento-icon" aria-hidden="true">✦</span>
+            <h3>Stockfish 19 + AI Coach</h3>
+            <p>Live MultiPV evaluation gauge, honest centipawn-loss game review, and tool-grounded tactical explanations.</p>
+          </Link>
+          <Link to="/dashboard" className="v4-bento-card">
+            <span className="v4-bento-icon" aria-hidden="true">◫</span>
+            <h3>Cloud Accounts &amp; Progress</h3>
+            <p>Supabase Auth with RLS isolation, personalized avatars, real achievements, learning memory, and practice drills.</p>
+          </Link>
+        </div>
+      </section>
+
+      <section className="v4-section" aria-labelledby="v4-modes-preview">
+        <h2 id="v4-modes-preview" className="v4-section-title">
+          Four dedicated modes
+        </h2>
+        <div className="v4-bento-grid">
+          {MODE_ORDER.map((m) => {
+            const cfg = GAME_MODES[m];
+            return (
+              <Link key={m} to={`/game/${m}`} className="v4-bento-card">
+                <span className="v4-bento-icon" aria-hidden="true">{cfg.symbol}</span>
+                <h3>{cfg.title}</h3>
+                <p>{cfg.description}</p>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid var(--ds-border)", color: "var(--ds-text-muted)", fontSize: "0.82rem", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <span>Vocal Chess 4.0 · React 18 · TypeScript · Three.js / R3F · Stockfish 19 WASM · chess.js</span>
+        <span>Zero paid APIs · Procedural CC0-clean original assets</span>
+      </footer>
+    </AppShell>
+  );
 };
 
 export default HomePage;

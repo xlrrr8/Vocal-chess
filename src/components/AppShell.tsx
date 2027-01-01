@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../platform/auth/AuthContext";
 import { usePreferences } from "../platform/preferences/PreferencesContext";
+import { getAvatarSpec, loadProfileExtras } from "../platform/profile/userProfileExtras";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -11,6 +12,7 @@ interface BeforeInstallPromptEvent extends Event {
 interface AppShellProps {
   title: string;
   subtitle?: string;
+  hideHeader?: boolean;
   children: React.ReactNode;
 }
 
@@ -23,12 +25,14 @@ const NAV_ITEMS = [
   { to: "/settings", label: "Settings & Voice", icon: "◈" },
 ];
 
-const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
+const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false, children }) => {
   const { pathname } = useLocation();
   const { isAuthenticated, user, hasMinRole } = useAuth();
   const { effectiveTheme, updateAppearance } = usePreferences();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+
+  const avatar = getAvatarSpec(loadProfileExtras(user.id).avatarId);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -50,10 +54,12 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
     <div className="vc-layout">
       <aside className={`vc-sidebar ${navOpen ? "vc-sidebar-open" : ""}`} aria-label="Workspace navigation">
         <div className="vc-brand">
-          <span className="vc-brand-mark" aria-hidden="true">♞</span>
+          <Link to="/" className="vc-brand-mark" style={{ textDecoration: "none" }} aria-label="Vocal Chess Home">
+            V
+          </Link>
           <div>
             <strong>Vocal Chess</strong>
-            <span className="vc-version-pill">3.1</span>
+            <span className="vc-version-pill">4.0</span>
           </div>
           <button
             type="button"
@@ -100,7 +106,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
             style={{ width: "100%" }}
             onClick={() => updateAppearance({ uiTheme: effectiveTheme === "dark" ? "light" : "dark" })}
           >
-            {effectiveTheme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            {effectiveTheme === "dark" ? "☀ Light Theme" : "☾ Dark Theme"}
           </button>
           {installPrompt && (
             <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" style={{ width: "100%" }} onClick={() => void handleInstall()}>
@@ -108,8 +114,12 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
             </button>
           )}
           <Link to={isAuthenticated ? "/dashboard" : "/auth"} className="vc-account-card" onClick={() => setNavOpen(false)}>
-            <span className="vc-avatar" aria-hidden="true">
-              {(user.displayName || "G").slice(0, 1).toUpperCase()}
+            <span
+              className="vc-avatar"
+              aria-hidden="true"
+              style={{ background: avatar.bg, color: avatar.accent, border: `1px solid ${avatar.accent}55` }}
+            >
+              {isAuthenticated ? avatar.glyph : "G"}
             </span>
             <div className="vc-account-meta">
               <strong>{isAuthenticated ? user.displayName : "Guest Player"}</strong>
@@ -120,20 +130,22 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
       </aside>
 
       <main id="main-content" className="vc-content" tabIndex={-1}>
-        <header className="vc-page-header">
-          <div>
-            <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link to="/settings" className="ds-btn ds-btn-secondary">
-              Customize
-            </Link>
-            <Link to="/modes" className="ds-btn ds-btn-primary">
-              Play Chess →
-            </Link>
-          </div>
-        </header>
+        {!hideHeader && (
+          <header className="vc-page-header">
+            <div>
+              <h1>{title}</h1>
+              {subtitle && <p>{subtitle}</p>}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Link to="/settings" className="ds-btn ds-btn-secondary">
+                Customize
+              </Link>
+              <Link to="/modes" className="ds-btn ds-btn-primary">
+                Play Chess →
+              </Link>
+            </div>
+          </header>
+        )}
         {children}
       </main>
     </div>

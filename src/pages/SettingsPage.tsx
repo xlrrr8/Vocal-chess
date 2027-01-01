@@ -36,7 +36,7 @@ const SettingsPage: React.FC = () => {
   return (
     <AppShell
       title="Settings & Customization"
-      subtitle="Personalize light/dark theme, 7 chessboard themes, 7 original SVG piece styles, and natural voice narration."
+      subtitle="Personalize Light/Dark theme, 2D & 3D board galleries, 7 sculpted piece sets, camera angles, and voice narration."
     >
       <div className="ds-tabs" role="tablist" aria-label="Settings sections" style={{ maxWidth: 520, marginBottom: 20 }}>
         <button
@@ -122,10 +122,10 @@ const SettingsPage: React.FC = () => {
           <section className="ds-card">
             <h3 className="ds-card-title">Asset Licenses &amp; Attribution</h3>
             <p className="ds-card-subtitle">
-              All <strong>7 board themes</strong> and <strong>7 inline SVG chess piece styles</strong> (Classic Staunton, Minimalist, Wooden, Royal, Medieval, Modern, Accessible) are <strong>100% original artwork</strong> created for Vocal Chess 3.1 — zero external copyrighted assets.
+              All <strong>7 board themes</strong> and <strong>7 piece styles</strong> (2D SVG &amp; 3D procedural PBR geometries/textures) are <strong>100% original artwork</strong> created for Vocal Chess 4.0 — zero external copyrighted models or textures.
             </p>
             <p className="ds-card-subtitle" style={{ marginBottom: 14 }}>
-              Chess engine: Stockfish 19.0.2 Lite Single-Threaded WASM (GPL-3.0, unmodified — see <code>THIRD_PARTY_NOTICES.md</code>). Voice synthesis uses built-in browser SpeechSynthesis (zero downloads, ₹0).
+              3D rendering: Three.js, React Three Fiber v8, Drei (MIT). Chess engine: Stockfish 19.0.2 Lite Single-Threaded WASM (GPL-3.0, unmodified — see <code>THIRD_PARTY_NOTICES.md</code>). Voice synthesis: Browser SpeechSynthesis default, optional Kokoro-82M (Apache-2.0, opt-in download) &amp; Piper adapter (MIT).
             </p>
             <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={resetPreferences}>
               Reset All Preferences to Default

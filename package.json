@@ -29,14 +29,15 @@
     "test:v31": "node tests/v31-ui-voice.cjs",
     "test:v32": "node tests/v32-phase2.cjs",
     "test:v4": "node tests/v4-3d.cjs",
+    "test:v42": "node tests/v4-phase2.cjs",
     "test:supabase": "node tests/v3-supabase-live.cjs",
     "verify:live": "node scripts/verify-live-v3.mjs",
     "test:integration": "node tests/integration.cjs",
     "test:e2e": "playwright test",
-    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:conv && npm run test:hybrid && npm run test:final && npm run test:v31 && npm run test:v32 && npm run test:v4 && npm run test:integration"
+    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:conv && npm run test:hybrid && npm run test:final && npm run test:v31 && npm run test:v32 && npm run test:v4 && npm run test:v42 && npm run test:integration"
   },
   "dependencies": {
-    "@react-three/drei": "9.117.3",
+    "@react-three/drei": "9.122.0",
     "@react-three/fiber": "8.17.10",
     "chess.js": "^1.0.0",
     "dotenv": "^18.0.10",

@@ -10,6 +10,18 @@ import {
 import type { VoiceOptionInfo } from "../voice/narrationService";
 import { PIPER_CANDIDATE_VOICES, probePiperAvailability } from "../voice/piperAdapter";
 import type { PiperProbeResult } from "../voice/piperAdapter";
+import {
+  KOKORO_ESTIMATED_MB,
+  KOKORO_LICENSE,
+  KOKORO_VOICE_CATALOG,
+  checkKokoroDeviceSupport,
+  getKokoroOptIn,
+  getKokoroRuntimeStatus,
+  loadKokoroOptIn,
+  saveKokoroOptIn,
+  speakWithKokoro,
+} from "../voice/kokoroAdapter";
+import type { KokoroProgressEvent } from "../voice/kokoroAdapter";
 
 const VoiceSettingsPanel: React.FC = () => {
   const { prefs, updateNarration } = usePreferences();
@@ -18,6 +30,11 @@ const VoiceSettingsPanel: React.FC = () => {
   const [feedback, setFeedback] = useState("");
   const [piperEnabled, setPiperEnabled] = useState(false);
   const [piperStatus, setPiperStatus] = useState<PiperProbeResult | null>(null);
+  const [kokoroOptIn, setKokoroOptIn] = useState(() => getKokoroOptIn());
+  const [kokoroDevice] = useState(() => checkKokoroDeviceSupport());
+  const [kokoroState, setKokoroState] = useState(() => getKokoroRuntimeStatus().status);
+  const [kokoroProgress, setKokoroProgress] = useState<KokoroProgressEvent | null>(null);
+  const [kokoroMsg, setKokoroMsg] = useState("");
 
   useEffect(() => {
     const refresh = () => setVoices(listEnglishVoices());
@@ -283,6 +300,94 @@ const VoiceSettingsPanel: React.FC = () => {
         <p className="ds-card-subtitle" style={{ marginTop: 10, marginBottom: 0 }}>
           Candidate models evaluated: {PIPER_CANDIDATE_VOICES.map((v) => `${v.id} (~${v.approxDownloadMb} MB, ~${v.approxRamMb} MB RAM)`).join(" · ")}. See <code>docs/PIPER_TTS_EVALUATION.md</code>.
         </p>
+      </div>
+
+      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
+        <h3 className="ds-card-title">Optional Neural TTS — Kokoro-82M (Browser WebGPU / WASM)</h3>
+        <p className="ds-card-subtitle">
+          High-quality open-weight neural English speech (<strong>{KOKORO_LICENSE}</strong>).{" "}
+          <strong>Disclosure:</strong> enabling downloads ~<strong>{KOKORO_ESTIMATED_MB} MB</strong> of quantized ONNX weights into your browser cache (one-time, ₹0, zero audio sent to servers). Browser SpeechSynthesis remains active as instant fallback.
+        </p>
+        <p className="ds-toast ds-toast-info" role="status" style={{ marginBottom: 10 }}>
+          <strong>Device Check ({kokoroDevice.backend.toUpperCase()}):</strong> {kokoroDevice.reason}
+        </p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="ds-label" style={{ minWidth: 220, margin: 0 }}>
+            <span>Kokoro neural voice</span>
+            <select
+              className="ds-select"
+              value={kokoroOptIn.voiceId}
+              onChange={(e) => {
+                const nextVoice = e.target.value;
+                setKokoroOptIn((prev) => ({ ...prev, voiceId: nextVoice }));
+                saveKokoroOptIn(kokoroOptIn.enabled, nextVoice);
+              }}
+            >
+              {KOKORO_VOICE_CATALOG.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label} ({v.accent})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="ds-btn ds-btn-primary ds-btn-sm"
+            disabled={!kokoroDevice.supported || kokoroState === "loading"}
+            onClick={() => {
+              setKokoroMsg("");
+              setKokoroState("loading");
+              void loadKokoroOptIn((ev) => setKokoroProgress(ev)).then((res) => {
+                if (res.ok) {
+                  setKokoroState("ready");
+                  setKokoroOptIn((prev) => ({ ...prev, enabled: true }));
+                  saveKokoroOptIn(true, kokoroOptIn.voiceId);
+                  setKokoroMsg(`Kokoro-82M ready on ${res.backend}. Click Test Neural Voice to audition.`);
+                } else {
+                  setKokoroState("error");
+                  setKokoroMsg(res.error || "Unable to load Kokoro-82M; using browser fallback.");
+                }
+              });
+            }}
+          >
+            {kokoroState === "ready"
+              ? "Kokoro-82M Ready"
+              : kokoroState === "loading"
+                ? "Downloading..."
+                : `Enable & Download (~${KOKORO_ESTIMATED_MB} MB)`}
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-secondary ds-btn-sm"
+            disabled={kokoroState !== "ready"}
+            onClick={() => {
+              setKokoroMsg("Synthesizing neural preview...");
+              void speakWithKokoro(
+                "Welcome to Vocal Chess. Your knight leaps gracefully to F three.",
+                { voiceId: kokoroOptIn.voiceId, speed: narration.rate, volume: narration.volume }
+              ).then((ok) => {
+                setKokoroMsg(
+                  ok
+                    ? "Played Kokoro-82M neural English sample."
+                    : "Neural playback failed — falling back to Browser SpeechSynthesis."
+                );
+                if (!ok) testVoiceSample("Welcome to Vocal Chess. Your knight leaps gracefully to F three.", narration);
+              });
+            }}
+          >
+            Test Neural Voice
+          </button>
+        </div>
+        {kokoroProgress && kokoroState === "loading" && (
+          <p className="ds-card-subtitle" style={{ marginTop: 8 }}>
+            {kokoroProgress.status}{typeof kokoroProgress.progress === "number" ? ` (${kokoroProgress.progress}%)` : ""}
+          </p>
+        )}
+        {kokoroMsg && (
+          <p className={`ds-toast ${kokoroState === "ready" ? "ds-toast-success" : "ds-toast-warning"}`} role="status" style={{ marginTop: 10 }}>
+            {kokoroMsg}
+          </p>
+        )}
       </div>
     </div>
   );

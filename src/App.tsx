@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { HashRouter as Router, Routes, Route, Navigate, Link, useParams, useLocation, useNavigate } from "react-router-dom";
+import { HashRouter as Router, Routes, Route, Navigate, useParams, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
 import ModeSelection from "./ModeSelection";
 import Game from "./Game";
@@ -12,7 +12,7 @@ import SettingsPage from "./pages/SettingsPage";
 import PrototypesPage from "./prototypes/PrototypesPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./platform/auth/AuthContext";
-import { PreferencesProvider, usePreferences } from "./platform/preferences/PreferencesContext";
+import { PreferencesProvider } from "./platform/preferences/PreferencesContext";
 import { GAME_MODES, isGameMode } from "./gameModes";
 import VoiceController from "./VoiceController";
 import { PROVIDER_LABELS, repeatLastAnnouncement, speak, stopSpeaking } from "./speech";
@@ -31,8 +31,6 @@ const GameRoute: React.FC<{ register: RegisterHandler }> = ({ register }) => {
 const VoiceRouter: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated, user, hasMinRole } = useAuth();
-  const { effectiveTheme, updateAppearance } = usePreferences();
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [activeProvider, setActiveProvider] = useState<VoiceProvider>("none");
   const gameHandler = useRef<TranscriptHandler | null>(null);
@@ -95,34 +93,14 @@ const VoiceRouter: React.FC = () => {
         Skip to main content
       </a>
 
-      <aside className="voice-session-bar" aria-label="Global controls, voice navigation, and microphone">
+      <aside className="voice-session-bar" aria-label="Persistent acoustic voice control and microphone">
         <div className="voice-session-inner">
           <div className="voice-session-context">
             <strong>Voice control{providerSuffix}</strong>
             <span>{gamePage ? "Say your move or a command." : "Say start playing, choose a mode, or help."}</span>
           </div>
 
-          <nav className="session-nav-links" aria-label="Quick navigation">
-            <Link to="/modes" className="ds-btn ds-btn-ghost ds-btn-sm">Play</Link>
-            <Link to="/assistant" className="ds-btn ds-btn-ghost ds-btn-sm">Assistant</Link>
-            <Link to="/settings" className="ds-btn ds-btn-ghost ds-btn-sm">Settings</Link>
-            {isAuthenticated ? (
-              <>
-                <Link to="/dashboard" className="ds-btn ds-btn-secondary ds-btn-sm">{user.displayName}</Link>
-                {hasMinRole("admin") && <Link to="/admin" className="ds-btn ds-btn-ghost ds-btn-sm">Admin</Link>}
-              </>
-            ) : (
-              <Link to="/auth" className="ds-btn ds-btn-secondary ds-btn-sm">Sign In</Link>
-            )}
-            <button
-              type="button"
-              className="ds-btn ds-btn-ghost ds-btn-sm"
-              aria-label={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
-              title={`Switch to ${effectiveTheme === "dark" ? "light" : "dark"} theme`}
-              onClick={() => updateAppearance({ uiTheme: effectiveTheme === "dark" ? "light" : "dark" })}
-            >
-              {effectiveTheme === "dark" ? "Light" : "Dark"}
-            </button>
+          <div className="v4-voice-bar-actions">
             <button
               type="button"
               className="ds-btn ds-btn-ghost ds-btn-sm vc-tts-quick"
@@ -141,7 +119,7 @@ const VoiceRouter: React.FC = () => {
             >
               Mute
             </button>
-          </nav>
+          </div>
 
           {/* This controller stays mounted across every route. */}
           <VoiceController

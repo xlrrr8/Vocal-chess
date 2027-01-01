@@ -249,4 +249,17 @@ packages/ (future extraction)
 - **Media & Legal:** 9 real WebGL screenshots (`docs/screenshots/v4-3d/`), real gameplay video (`docs/videos/v4-3d-gameplay.webm`), and full provenance/licenses in `THIRD_PARTY_NOTICES.md`.
 - **Pending Future Milestones (Post-Review):** Unify remaining pages (`Home`, `Modes`, `Dashboard`, `Assistant`, `History`, `Settings`, `Admin`, `Auth`) & remove duplicate `VoiceController` top-bar chrome; integrate opt-in client-side Kokoro-82M neural TTS download toggle; extend Supabase user profile avatars/achievements.
 
+---
+
+### Vocal Chess 4.0 — Phase 2: Complete Premium Application Experience *(Complete — Ready for Independent Review)*
+- **Branch:** `vocal-chess-v4-3d` (isolated from `main` / Production V3.0).
+- **Zero Vulnerabilities:** Upgraded `@react-three/drei` cleanly to `9.122.0` (no `--force`) — `npm audit`: **`0 vulnerabilities`** across 212 packages.
+- **WebGL Pre-Flight Detection & Clear 2D Fallback:** Added `src/chess3d/webglDetect.ts` checking WebGL2/WebGL1 and software renderers before mounting `<Canvas>`. Verified in real WebGL-disabled Chromium (`3-home-no-webgl-fallback-1440.png`): cleanly shows styled 2D board with calm notice `"2D studio preview active (WebGL unavailable in this browser)"`.
+- **Homepage 3D Centerpiece & Unified Navigation:** Redesigned `src/HomePage.tsx` with live interactive `Hero3DShowcase` (Royal Wood, Marble & Gold, Midnight Glass presets) and redesigned `src/ModeSelection.tsx` (symmetrical `2×2` grid with `Play in 3D →` / `Play in 2D`). Removed duplicated nav links & Light/Dark toggles from `App.tsx`'s global voice bar; unified all pages under Atelier `AppShell` (`4.0`) + `v4-app.css` (warm walnut/ivory/brass, zero neon glow, Light-theme `MOVES` ledger contrast fixed).
+- **Visual Board & Piece Galleries:** Built `src/components/VisualGalleries.tsx` with 7 textured 4×4 board swatches and 7 rendered piece silhouettes, integrated in both `SettingsPage` (`BoardCustomizer`) and the in-game Quick Customize drawer.
+- **Personalized Accounts, Avatars & Real Achievements:** Added `src/platform/profile/userProfileExtras.ts` (8 original chess avatars, account-scoped bio/study goal, 6 achievements computed strictly from real `LearningProfile` + memory — zero fabricated counts) integrated into `DashboardPage.tsx` and `AppShell.tsx`.
+- **Optional Kokoro-82M Browser Neural TTS:** Implemented `src/voice/kokoroAdapter.ts` (`kokoro-js@1.2.1`, **Apache-2.0**, lazy CDN dynamic import so main bundle carries `0 kB` Kokoro overhead, disclosed `~86 MB` quantized ONNX download, WebGPU/WASM device check, live progress, explicit opt-in card in `VoiceSettingsPanel.tsx`, automatic Browser `SpeechSynthesis` fallback). Verified baseline `.wav` audio samples remain in `docs/audio-samples/`.
+- **Verification:** `typecheck` PASS (`0` errors), `vite build` PASS (main chunk `178.59 kB` gzipped, lazy `ChessBoard3D` chunk `256.88 kB` gzipped, removed 1.15 MB unused legacy PNGs), `npm audit` **`0 vulnerabilities`**, `npm test` **17/17 Node suites passed** (including `tests/v4-phase2.cjs` `5/5`), `npm run test:e2e` **9/9 Chromium E2E passed**, `11` real screenshots captured in `docs/screenshots/v4-phase2/` (`0` console errors, `0` mobile overflow at `390×844`).
+
+
 
