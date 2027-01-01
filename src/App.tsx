@@ -9,6 +9,7 @@ import AdminPage from "./pages/AdminPage";
 import AssistantPage from "./pages/AssistantPage";
 import HistoryPage from "./pages/HistoryPage";
 import SettingsPage from "./pages/SettingsPage";
+import PrototypesPage from "./prototypes/PrototypesPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./platform/auth/AuthContext";
 import { PreferencesProvider, usePreferences } from "./platform/preferences/PreferencesContext";
@@ -39,6 +40,16 @@ const VoiceRouter: React.FC = () => {
     gameHandler.current = handler;
   }, []);
   const gamePage = /^\/game\/(?:visually-impaired|physically-disabled|beginner|normal)$/.test(location.pathname);
+  const prototypePage = location.pathname.startsWith("/prototypes");
+
+  if (prototypePage) {
+    return (
+      <Routes>
+        <Route path="/prototypes" element={<PrototypesPage />} />
+        <Route path="/prototypes/:variant" element={<PrototypesPage />} />
+      </Routes>
+    );
+  }
 
   const routeTranscript: TranscriptHandler = (transcript, alternatives = []) => {
     if (gamePage) {

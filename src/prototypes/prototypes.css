@@ -1,0 +1,651 @@
+/* Vocal Chess 3.2 — Phase 1: Three Genuinely Distinct Design Prototypes
+ * Zero legacy styles.css inheritance! Pure standalone design tokens per direction.
+ *   A. ATELIER    — Warm Editorial Chess Club (walnut/ivory, burnished brass, serif display)
+ *   B. INSTRUMENT — Precision Studio / Braun-inspired (graphite/silver-chalk, signal sage)
+ *   C. SANCTUARY  — Calm Accessibility-First (mineral sage/cream, tactile large targets)
+ */
+
+.p32-root {
+  min-height: 100vh;
+  width: 100%;
+  font-family: "Inter", "Outfit", system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+.p32-piece-svg,
+.vc32-piece-svg {
+  width: 90%;
+  height: 90%;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1.2px rgba(0, 0, 0, 0.2));
+}
+
+/* Shared compact prototype switcher strip at very top (only exists on /#/prototypes) */
+.p32-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: #0d0f12;
+  color: #e5e7eb;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.78rem;
+  flex-wrap: wrap;
+  z-index: 90;
+}
+.p32-switcher-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.p32-sw-label {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9ca3af;
+  margin-right: 4px;
+  font-size: 0.7rem;
+}
+.p32-sw-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #d1d5db;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.p32-sw-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.p32-sw-btn-active {
+  background: #f5f5f4;
+  color: #111827;
+  border-color: #f5f5f4;
+}
+
+/* ==========================================================================
+   DIRECTION A — ATELIER (Warm Editorial Chess Club)
+   ========================================================================== */
+.p32-atelier[data-p32-theme="dark"] {
+  --p-bg: #171310;
+  --p-rail: #120f0c;
+  --p-surface: #201a16;
+  --p-surface-2: #29211c;
+  --p-line: rgba(226, 200, 165, 0.14);
+  --p-text: #f3ece2;
+  --p-muted: #a99b8c;
+  --p-accent: #c8923a;
+  --p-accent-soft: rgba(200, 146, 58, 0.16);
+  --p-sq-light: #e5d5bc;
+  --p-sq-dark: #8c6240;
+  --p-last-light: #e6d17f;
+  --p-last-dark: #ab8f3d;
+  --p-frame: #463222;
+  --p-radius: 8px;
+}
+.p32-atelier[data-p32-theme="light"] {
+  --p-bg: #f6f1e9;
+  --p-rail: #ede5d9;
+  --p-surface: #fbf8f3;
+  --p-surface-2: #efe8dd;
+  --p-line: rgba(68, 48, 30, 0.14);
+  --p-text: #221a13;
+  --p-muted: #6e5f50;
+  --p-accent: #9a691e;
+  --p-accent-soft: rgba(154, 105, 30, 0.12);
+  --p-sq-light: #f0e4ce;
+  --p-sq-dark: #9c724e;
+  --p-last-light: #ebd98b;
+  --p-last-dark: #b99f4a;
+  --p-frame: #6b4c32;
+  --p-radius: 8px;
+}
+
+/* ==========================================================================
+   DIRECTION B — INSTRUMENT (Precision Studio / Braun-inspired)
+   ========================================================================== */
+.p32-instrument[data-p32-theme="dark"] {
+  --p-bg: #131619;
+  --p-rail: #0f1214;
+  --p-surface: #1a1e22;
+  --p-surface-2: #22272d;
+  --p-line: rgba(226, 232, 240, 0.11);
+  --p-text: #eef1f4;
+  --p-muted: #8f99a3;
+  --p-accent: #2ea084;
+  --p-accent-soft: rgba(46, 160, 132, 0.16);
+  --p-sq-light: #d7dce2;
+  --p-sq-dark: #5c6876;
+  --p-last-light: #a6d8cb;
+  --p-last-dark: #4c8c7c;
+  --p-frame: #2c333b;
+  --p-radius: 4px;
+}
+.p32-instrument[data-p32-theme="light"] {
+  --p-bg: #edf0f2;
+  --p-rail: #e3e7ea;
+  --p-surface: #f8f9fa;
+  --p-surface-2: #e9ecef;
+  --p-line: rgba(15, 23, 42, 0.11);
+  --p-text: #14181c;
+  --p-muted: #58636d;
+  --p-accent: #1d7a64;
+  --p-accent-soft: rgba(29, 122, 100, 0.12);
+  --p-sq-light: #ebeff2;
+  --p-sq-dark: #6b7886;
+  --p-last-light: #a8d9cc;
+  --p-last-dark: #529181;
+  --p-frame: #39424d;
+  --p-radius: 4px;
+}
+
+/* ==========================================================================
+   DIRECTION C — SANCTUARY (Calm Accessibility-First / Tactile Modern)
+   ========================================================================== */
+.p32-sanctuary[data-p32-theme="dark"] {
+  --p-bg: #11191a;
+  --p-rail: #0d1415;
+  --p-surface: #182325;
+  --p-surface-2: #213033;
+  --p-line: rgba(203, 227, 224, 0.14);
+  --p-text: #f0f7f6;
+  --p-muted: #9eb5b2;
+  --p-accent: #4aa39a;
+  --p-accent-soft: rgba(74, 163, 154, 0.18);
+  --p-sq-light: #e7efee;
+  --p-sq-dark: #537b78;
+  --p-last-light: #f2e296;
+  --p-last-dark: #93b05d;
+  --p-frame: #2f4d4b;
+  --p-radius: 16px;
+}
+.p32-sanctuary[data-p32-theme="light"] {
+  --p-bg: #eef4f2;
+  --p-rail: #e3ece9;
+  --p-surface: #fbfdfc;
+  --p-surface-2: #e4eeeb;
+  --p-line: rgba(24, 52, 49, 0.13);
+  --p-text: #142624;
+  --p-muted: #4b6562;
+  --p-accent: #1d6f69;
+  --p-accent-soft: rgba(29, 111, 105, 0.12);
+  --p-sq-light: #f2f6f5;
+  --p-sq-dark: #598581;
+  --p-last-light: #f1e29b;
+  --p-last-dark: #8cab5a;
+  --p-frame: #365956;
+  --p-radius: 16px;
+}
+
+/* Shared Theme-Driven Prototype Frame */
+.p32-shell {
+  flex: 1;
+  background: var(--p-bg);
+  color: var(--p-text);
+  display: grid;
+}
+
+/* ---------- ATELIER LAYOUT: slim 60px icon rail + monumental board + open ledger ---------- */
+.p32-shell-atelier {
+  grid-template-columns: 60px minmax(0, 1fr) 360px;
+  min-height: calc(100vh - 38px);
+}
+.p32-rail-atelier {
+  background: var(--p-rail);
+  border-right: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0;
+  gap: 10px;
+}
+.p32-brand-monogram {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--p-radius);
+  background: var(--p-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.p32-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--p-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--p-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.p32-icon-btn:hover,
+.p32-icon-btn-active {
+  background: var(--p-accent-soft);
+  color: var(--p-text);
+  border-color: var(--p-line);
+}
+.p32-stage-atelier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 28px;
+  gap: 12px;
+  min-width: 0;
+}
+.p32-ledger-atelier {
+  background: var(--p-surface);
+  border-left: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px;
+  gap: 18px;
+}
+.p32-serif {
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- INSTRUMENT LAYOUT: single 48px status ribbon + max board + precision sheet ---------- */
+.p32-shell-instrument {
+  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-height: calc(100vh - 38px);
+}
+.p32-ribbon {
+  grid-column: 1 / -1;
+  background: var(--p-rail);
+  border-bottom: 1px solid var(--p-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  gap: 12px;
+}
+.p32-ribbon-left,
+.p32-ribbon-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.p32-stage-instrument {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px;
+  gap: 14px;
+  min-width: 0;
+}
+.p32-eval-bar-v {
+  width: 12px;
+  height: min(calc(100vh - 130px), 680px);
+  background: #23282f;
+  border: 1px solid var(--p-line);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+.p32-eval-fill-w {
+  width: 100%;
+  background: #f1f5f9;
+  transition: height 260ms ease;
+}
+.p32-sheet-instrument {
+  background: var(--p-surface);
+  border-left: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 14px;
+}
+
+/* ---------- SANCTUARY LAYOUT: serene board + warm Voice & Coach dock ---------- */
+.p32-shell-sanctuary {
+  grid-template-rows: 58px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(330px, 410px);
+  min-height: calc(100vh - 38px);
+}
+.p32-sanc-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--p-line);
+  background: var(--p-rail);
+}
+.p32-stage-sanctuary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 28px;
+  gap: 14px;
+  min-width: 0;
+}
+.p32-dock-sanctuary {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-left: 1px solid var(--p-line);
+  background: var(--p-surface);
+}
+
+/* Shared Monumental Square Chessboard */
+.p32-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+}
+.p32-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--p32-board-size);
+  max-width: 100%;
+  font-size: 0.88rem;
+  color: var(--p-text);
+  gap: 8px;
+}
+.p32-player-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.p32-avatar-sq {
+  width: 28px;
+  height: 28px;
+  border-radius: calc(var(--p-radius) * 0.75);
+  background: var(--p-surface-2);
+  border: 1px solid var(--p-line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--p-text);
+}
+.p32-turn-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--p-accent-soft);
+  color: var(--p-accent);
+  border: 1px solid var(--p-line);
+}
+.p32-board-frame {
+  width: var(--p32-board-size);
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 5px solid var(--p-frame);
+  border-radius: calc(var(--p-radius) * 0.75);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+}
+.p32-sq {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.p32-sq-l { background: var(--p-sq-light); }
+.p32-sq-d { background: var(--p-sq-dark); }
+.p32-sq-last.p32-sq-l { background: var(--p-last-light); }
+.p32-sq-last.p32-sq-d { background: var(--p-last-dark); }
+.p32-sq-sel {
+  box-shadow: inset 0 0 0 3px var(--p-accent);
+}
+.p32-sq:focus-visible {
+  outline: 3px solid var(--p-accent);
+  outline-offset: -3px;
+  z-index: 4;
+}
+.p32-dot {
+  position: absolute;
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+}
+.p32-ring {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 4px solid rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.p32-coord {
+  position: absolute;
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+  line-height: 1;
+}
+.p32-coord-r { top: 3px; left: 4px; }
+.p32-coord-f { bottom: 3px; right: 4px; }
+.p32-coord-on-l { color: var(--p-sq-dark); }
+.p32-coord-on-d { color: var(--p-sq-light); }
+
+/* Move Ledger & Hairline Controls */
+.p32-section-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--p-muted);
+  margin: 0 0 8px;
+}
+.p32-move-ledger {
+  flex: 1;
+  min-height: 160px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-top: 1px solid var(--p-line);
+  border-bottom: 1px solid var(--p-line);
+  padding: 6px 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+}
+.p32-move-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 1fr;
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.p32-move-row:nth-child(even) {
+  background: var(--p-surface-2);
+}
+.p32-move-num { color: var(--p-muted); }
+
+.p32-voice-card {
+  padding: 12px 14px;
+  border-radius: var(--p-radius);
+  background: var(--p-surface-2);
+  border: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.p32-voice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.p32-mic-orb {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--p-accent);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.p32-mic-orb-lg {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 14px;
+  font-size: 0.94rem;
+  gap: 10px;
+}
+.p32-wave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+.p32-wave-bars span {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--p-accent);
+  opacity: 0.85;
+}
+.p32-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.p32-btn {
+  padding: 7px 12px;
+  border-radius: var(--p-radius);
+  border: 1px solid var(--p-line);
+  background: var(--p-surface-2);
+  color: var(--p-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.p32-btn:hover {
+  border-color: var(--p-accent);
+}
+.p32-btn-accent {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: #fff;
+}
+.p32-btn-lg {
+  padding: 11px 16px;
+  font-size: 0.9rem;
+}
+
+/* Gallery Overview Cards (/prototypes) */
+.p32-gallery {
+  padding: 36px clamp(16px, 4vw, 56px);
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+}
+.p32-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 24px;
+}
+.p32-gallery-card {
+  background: #17181c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 20px;
+  color: #f3f4f6;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-decoration: none;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.p32-gallery-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.p32-swatch-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.p32-swatch-bar span { flex: 1; }
+
+/* Board Auto-Sizing Tokens per Viewport */
+.p32-root { --p32-board-size: min(calc(100vh - 180px), 660px); }
+
+@media (max-width: 1280px) {
+  .p32-root { --p32-board-size: min(calc(100vh - 165px), 560px); }
+}
+
+@media (max-width: 1040px) {
+  .p32-shell-atelier,
+  .p32-shell-instrument,
+  .p32-shell-sanctuary,
+  .p32-gallery-grid {
+    grid-template-columns: 1fr;
+  }
+  .p32-rail-atelier {
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--p-line);
+  }
+  .p32-brand-monogram { margin: 0 8px 0 0; }
+  .p32-ledger-atelier,
+  .p32-sheet-instrument,
+  .p32-dock-sanctuary {
+    border-left: 0;
+    border-top: 1px solid var(--p-line);
+  }
+  .p32-eval-bar-v { display: none; }
+  .p32-root { --p32-board-size: min(88vw, 620px); }
+}
+
+@media (max-width: 640px) {
+  .p32-root { --p32-board-size: min(calc(100vw - 28px), 420px); }
+  .p32-stage-atelier,
+  .p32-stage-instrument,
+  .p32-stage-sanctuary {
+    padding: 12px 10px;
+  }
+  .p32-coord { font-size: 8px; }
+}
