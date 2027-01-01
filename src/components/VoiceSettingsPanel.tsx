@@ -3,6 +3,7 @@ import { usePreferences } from "../platform/preferences/PreferencesContext";
 import type { NarrationAccent, NarrationVerbosity } from "../platform/preferences/preferencesStore";
 import {
   listEnglishVoices,
+  getNarrationPlaybackStatus,
   repeatLastAnnouncement,
   stopSpeaking,
   testVoiceSample,
@@ -19,7 +20,7 @@ import {
   getKokoroRuntimeStatus,
   loadKokoroOptIn,
   saveKokoroOptIn,
-  speakWithKokoro,
+
 } from "../voice/kokoroAdapter";
 import type { KokoroProgressEvent } from "../voice/kokoroAdapter";
 
@@ -35,6 +36,12 @@ const VoiceSettingsPanel: React.FC = () => {
   const [kokoroState, setKokoroState] = useState(() => getKokoroRuntimeStatus().status);
   const [kokoroProgress, setKokoroProgress] = useState<KokoroProgressEvent | null>(null);
   const [kokoroMsg, setKokoroMsg] = useState("");
+  const [playback, setPlayback] = useState(getNarrationPlaybackStatus);
+  useEffect(() => {
+    const refresh = () => setPlayback(getNarrationPlaybackStatus());
+    window.addEventListener("vocal-chess-narration-status", refresh);
+    return () => window.removeEventListener("vocal-chess-narration-status", refresh);
+  }, []);
 
   useEffect(() => {
     const refresh = () => setVoices(listEnglishVoices());
@@ -56,10 +63,92 @@ const VoiceSettingsPanel: React.FC = () => {
 
   return (
     <div className="vc-customizer-grid">
+      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
+        <h3 className="ds-card-title">Natural neural voice · Kokoro</h3>
+        <p className="ds-card-subtitle">
+          Optional local English voice ({KOKORO_LICENSE}). Download approximately {KOKORO_ESTIMATED_MB} MB of model weights plus runtime and voice files. This applies to gameplay on this device. Speech is generated locally; if loading or playback fails, browser narration is used.
+        </p>
+        <p className="ds-toast ds-toast-info" role="status" style={{ marginBottom: 10 }}>
+          <strong>Device Check ({kokoroDevice.backend.toUpperCase()}):</strong> {kokoroDevice.reason}
+        </p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <label className="ds-label" style={{ minWidth: 220, margin: 0 }}>
+            <span>Kokoro neural voice</span>
+            <select
+              className="ds-select"
+              value={kokoroOptIn.voiceId}
+              disabled={kokoroState === "loading"}
+              onChange={(e) => {
+                const nextVoice = e.target.value;
+                setKokoroOptIn((prev) => ({ ...prev, voiceId: nextVoice }));
+                saveKokoroOptIn(kokoroOptIn.enabled, nextVoice);
+              }}
+            >
+              {KOKORO_VOICE_CATALOG.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label} ({v.accent})
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="ds-btn ds-btn-primary ds-btn-sm"
+            disabled={!kokoroDevice.supported || kokoroState === "loading" || (kokoroState === "ready" && kokoroOptIn.enabled)}
+            onClick={() => {
+              setKokoroMsg("");
+              setKokoroState("loading");
+              void loadKokoroOptIn((ev) => setKokoroProgress(ev)).then((res) => {
+                if (res.ok) {
+                  setKokoroState("ready");
+                  setKokoroOptIn((prev) => ({ ...prev, enabled: true }));
+                  saveKokoroOptIn(true, getKokoroOptIn().voiceId);
+                  setKokoroMsg(`Neural voice ready on ${res.backend}. Test it here; gameplay uses this voice too.`);
+                } else {
+                  setKokoroState("error");
+                  setKokoroMsg(res.error || "Unable to load Kokoro-82M; using browser fallback.");
+                }
+              });
+            }}
+          >
+            {kokoroState === "ready"
+              ? (kokoroOptIn.enabled ? "Neural voice active" : "Enable neural voice")
+              : kokoroState === "loading"
+                ? "Downloading..."
+                : kokoroOptIn.enabled ? "Load neural voice (cached if available)" : `Enable & Download (~${KOKORO_ESTIMATED_MB} MB)`}
+          </button>
+          <button
+            type="button"
+            className="ds-btn ds-btn-secondary ds-btn-sm"
+            disabled={kokoroState !== "ready" || !kokoroOptIn.enabled}
+            onClick={() => playSample("Neural voice", "Welcome to Vocal Chess. Your knight moves to F three.")}
+          >
+            Test Neural Voice
+          </button>
+          <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm"
+            disabled={!kokoroOptIn.enabled || kokoroState === "loading"}
+            onClick={() => {
+              stopSpeaking();
+              saveKokoroOptIn(false, kokoroOptIn.voiceId);
+              setKokoroOptIn(prev => ({ ...prev, enabled: false }));
+              setKokoroMsg("Browser voice selected.");
+            }}>Use browser voice</button>
+        </div>
+        {kokoroProgress && kokoroState === "loading" && (
+          <p className="ds-card-subtitle" style={{ marginTop: 8 }}>
+            {kokoroProgress.status}{typeof kokoroProgress.progress === "number" ? ` (${kokoroProgress.progress}%)` : ""}
+          </p>
+        )}
+        {kokoroMsg && (
+          <p className={`ds-toast ${kokoroState === "ready" ? "ds-toast-success" : "ds-toast-warning"}`} role="status" style={{ marginTop: 10 }}>
+            {kokoroMsg}
+          </p>
+        )}
+      </div>
       <div className="ds-card">
         <h3 className="ds-card-title">Voice Engine &amp; Accent</h3>
         <p className="ds-card-subtitle">
-          Uses your browser&apos;s enhanced SpeechSynthesis voices (zero download, ₹0). Voice naturalness depends on the voices installed by your OS/browser — test samples below.
+          Choose a browser voice or load the optional neural voice below. The same narration engine is used during games and previews.
         </p>
 
         <label className="ds-toggle-row" style={{ marginBottom: 12 }}>
@@ -67,7 +156,7 @@ const VoiceSettingsPanel: React.FC = () => {
           <input
             type="checkbox"
             checked={narration.enabled}
-            onChange={(e) => updateNarration({ enabled: e.target.checked })}
+            onChange={(e) => { updateNarration({ enabled: e.target.checked }); if (!e.target.checked) stopSpeaking(); }}
           />
         </label>
 
@@ -134,7 +223,7 @@ const VoiceSettingsPanel: React.FC = () => {
           </label>
 
           <label className="ds-label">
-            <span>Pitch: {narration.pitch.toFixed(2)}</span>
+            <span>Browser voice pitch: {narration.pitch.toFixed(2)}</span>
             <input
               type="range"
               className="ds-range"
@@ -197,6 +286,11 @@ const VoiceSettingsPanel: React.FC = () => {
           </button>
         </div>
 
+        <p className="ds-card-subtitle" role="status">{
+          playback === "generating" ? "Generating neural speech…" : playback === "neural" ? "Playing neural voice" :
+          playback === "fallback" ? "Playing browser fallback" : playback === "browser" ? "Playing browser voice" :
+          playback === "unavailable" ? "No audio output available" : kokoroOptIn.enabled && kokoroState === "ready" ? "Neural voice selected" : kokoroOptIn.enabled ? "Browser fallback until neural voice is loaded" : "Browser voice selected"
+        }</p>
         {feedback && (
           <p className="ds-toast ds-toast-info" role="status" style={{ marginTop: 12 }}>
             {feedback}
@@ -270,8 +364,8 @@ const VoiceSettingsPanel: React.FC = () => {
         </div>
       </div>
 
-      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
-        <h3 className="ds-card-title">Experimental Neural TTS — Piper (Opt-In, Browser Fallback)</h3>
+      <details className="ds-card" style={{ gridColumn: "1 / -1" }}>
+        <summary>Advanced: self-hosted Piper availability probe</summary>
         <p className="ds-card-subtitle">
           Optional self-hosted neural voice adapter (MIT runtime). No ~63 MB voice model is bundled or auto-downloaded. When unavailable, enhanced Browser SpeechSynthesis stays active seamlessly.
         </p>
@@ -300,95 +394,9 @@ const VoiceSettingsPanel: React.FC = () => {
         <p className="ds-card-subtitle" style={{ marginTop: 10, marginBottom: 0 }}>
           Candidate models evaluated: {PIPER_CANDIDATE_VOICES.map((v) => `${v.id} (~${v.approxDownloadMb} MB, ~${v.approxRamMb} MB RAM)`).join(" · ")}. See <code>docs/PIPER_TTS_EVALUATION.md</code>.
         </p>
-      </div>
+      </details>
 
-      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
-        <h3 className="ds-card-title">Optional Neural TTS — Kokoro-82M (Browser WebGPU / WASM)</h3>
-        <p className="ds-card-subtitle">
-          High-quality open-weight neural English speech (<strong>{KOKORO_LICENSE}</strong>).{" "}
-          <strong>Disclosure:</strong> enabling downloads ~<strong>{KOKORO_ESTIMATED_MB} MB</strong> of quantized ONNX weights into your browser cache (one-time, ₹0, zero audio sent to servers). Browser SpeechSynthesis remains active as instant fallback.
-        </p>
-        <p className="ds-toast ds-toast-info" role="status" style={{ marginBottom: 10 }}>
-          <strong>Device Check ({kokoroDevice.backend.toUpperCase()}):</strong> {kokoroDevice.reason}
-        </p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-          <label className="ds-label" style={{ minWidth: 220, margin: 0 }}>
-            <span>Kokoro neural voice</span>
-            <select
-              className="ds-select"
-              value={kokoroOptIn.voiceId}
-              onChange={(e) => {
-                const nextVoice = e.target.value;
-                setKokoroOptIn((prev) => ({ ...prev, voiceId: nextVoice }));
-                saveKokoroOptIn(kokoroOptIn.enabled, nextVoice);
-              }}
-            >
-              {KOKORO_VOICE_CATALOG.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label} ({v.accent})
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="ds-btn ds-btn-primary ds-btn-sm"
-            disabled={!kokoroDevice.supported || kokoroState === "loading"}
-            onClick={() => {
-              setKokoroMsg("");
-              setKokoroState("loading");
-              void loadKokoroOptIn((ev) => setKokoroProgress(ev)).then((res) => {
-                if (res.ok) {
-                  setKokoroState("ready");
-                  setKokoroOptIn((prev) => ({ ...prev, enabled: true }));
-                  saveKokoroOptIn(true, kokoroOptIn.voiceId);
-                  setKokoroMsg(`Kokoro-82M ready on ${res.backend}. Click Test Neural Voice to audition.`);
-                } else {
-                  setKokoroState("error");
-                  setKokoroMsg(res.error || "Unable to load Kokoro-82M; using browser fallback.");
-                }
-              });
-            }}
-          >
-            {kokoroState === "ready"
-              ? "Kokoro-82M Ready"
-              : kokoroState === "loading"
-                ? "Downloading..."
-                : `Enable & Download (~${KOKORO_ESTIMATED_MB} MB)`}
-          </button>
-          <button
-            type="button"
-            className="ds-btn ds-btn-secondary ds-btn-sm"
-            disabled={kokoroState !== "ready"}
-            onClick={() => {
-              setKokoroMsg("Synthesizing neural preview...");
-              void speakWithKokoro(
-                "Welcome to Vocal Chess. Your knight leaps gracefully to F three.",
-                { voiceId: kokoroOptIn.voiceId, speed: narration.rate, volume: narration.volume }
-              ).then((ok) => {
-                setKokoroMsg(
-                  ok
-                    ? "Played Kokoro-82M neural English sample."
-                    : "Neural playback failed — falling back to Browser SpeechSynthesis."
-                );
-                if (!ok) testVoiceSample("Welcome to Vocal Chess. Your knight leaps gracefully to F three.", narration);
-              });
-            }}
-          >
-            Test Neural Voice
-          </button>
-        </div>
-        {kokoroProgress && kokoroState === "loading" && (
-          <p className="ds-card-subtitle" style={{ marginTop: 8 }}>
-            {kokoroProgress.status}{typeof kokoroProgress.progress === "number" ? ` (${kokoroProgress.progress}%)` : ""}
-          </p>
-        )}
-        {kokoroMsg && (
-          <p className={`ds-toast ${kokoroState === "ready" ? "ds-toast-success" : "ds-toast-warning"}`} role="status" style={{ marginTop: 10 }}>
-            {kokoroMsg}
-          </p>
-        )}
-      </div>
+
     </div>
   );
 };

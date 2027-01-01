@@ -3,7 +3,7 @@
 //   - NEVER cache /api/*, /auth/v1/*, /rest/v1/*, or any request with Authorization header.
 //   - Only cache same-origin static app shell & Stockfish WASM assets.
 
-const CACHE_NAME = "vocal-chess-v3-static-2";
+const CACHE_NAME = "vocal-chess-v4-static-3";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
@@ -35,16 +35,24 @@ function isSensitiveOrDynamic(request) {
   } catch {
     return true;
   }
-  return false;
+  const url = new URL(request.url);
+  const staticPath = PRECACHE_URLS.includes(url.pathname) ||
+    url.pathname.startsWith("/assets/") || url.pathname.startsWith("/stockfish/");
+  return request.mode !== "navigate" && !staticPath;
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Cache the current hashed entry JS/CSS on the first visit so an offline
+    // relaunch does not depend on those assets being fetched after SW activation.
+    const response = await fetch("/index.html", { cache: "reload" });
+    if (!response.ok) throw new Error("App shell unavailable");
+    const html = await response.clone().text();
+    const entryAssets = Array.from(html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g), match => match[1]);
+    await cache.addAll([...new Set([...PRECACHE_URLS, ...entryAssets])]);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
@@ -52,7 +60,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(keys.filter((k) => k.startsWith("vocal-chess-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
       )
       .then(() => self.clients.claim())
   );
@@ -68,9 +76,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && new URL(event.request.url).pathname === "/") {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+            caches.open(CACHE_NAME).then((c) => c.put("/index.html", copy));
           }
           return response;
         })
@@ -80,8 +88,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Cache-first for static immutable assets (JS, CSS, WASM, PNG, SVG).
+  // Vite may add Vary: Origin; module requests after reload include Origin
+  // while precache requests do not. Ignore Vary only for these same-origin
+  // static URLs, never for authenticated or dynamic requests.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.open(CACHE_NAME).then(cache => cache.match(event.request, { ignoreVary: true })).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         if (response.ok && response.type === "basic") {

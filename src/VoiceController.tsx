@@ -176,6 +176,8 @@ const VoiceController: React.FC<VoiceControllerProps> = ({
     const isNarrating = () => {
       const now = performance.now();
       if (now < narrationTailUntil) return true;
+      // Neural audio does not set speechSynthesis.speaking; the shared guard does.
+      if (wasSpeaking && now < narrationDeadline) return true;
 
       const synthSpeaking =
         "speechSynthesis" in window &&

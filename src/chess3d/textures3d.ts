@@ -105,12 +105,14 @@ export function getPbrTextures(
       let rough = 0.5;
 
       if (kind === "wood") {
-        const warp = fbm(u * 4, v * 4, seed, 4) * 2.2;
-        const ring = Math.sin((u * 14 + warp) * Math.PI * 2) * 0.5 + 0.5;
-        const fine = fbm(u * 42, v * 6, seed + 7, 3);
-        t = ring * 0.65 + fine * 0.35;
-        h = 0.4 + t * 0.4;
-        rough = 0.34 + t * 0.24;
+        // Longitudinal grain, with gentle irregularity and low contrast rather than wavy stripes.
+        const warp = fbm(u * 3, v * 0.9, seed, 3) * 0.65;
+        const ring = Math.sin((u * 10.5 + warp) * Math.PI * 2) * 0.5 + 0.5;
+        const fine = fbm(u * 48, v * 2.8, seed + 7, 4);
+        const broad = fbm(u * 5, v * 1.3, seed + 17, 3);
+        t = 0.28 + ring * 0.14 + fine * 0.25 + broad * 0.33;
+        h = 0.45 + t * 0.12;
+        rough = 0.36 + t * 0.16;
       } else if (kind === "marble") {
         const n = fbm(u * 4.5, v * 4.5, seed, 5);
         const vein = Math.pow(Math.abs(Math.sin((u * 3.2 + v * 2.1 + n * 3.5) * Math.PI)), 6.0);

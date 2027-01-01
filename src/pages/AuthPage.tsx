@@ -6,12 +6,21 @@ type AuthTab = "login" | "register" | "recover";
 
 const AuthPage: React.FC = () => {
   const navigate = useNavigate();
-  const { authBackend, isAuthenticated, user, login, register, recoverPassword, startGoogleOAuth } = useAuth();
+  const { authBackend, isAuthenticated, user, login, register, recoverPassword, startGoogleOAuth, supabaseClient } = useAuth();
   const [tab, setTab] = useState<AuthTab>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setGoogleEnabled(false);
+    if (supabaseClient) void supabaseClient.checkHealth().then((result) => {
+      if (current) setGoogleEnabled(result.ok && result.googleEnabled === true);
+    });
+    return () => { current = false; };
+  }, [supabaseClient]);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -50,7 +59,7 @@ const AuthPage: React.FC = () => {
     }
   };
 
-  const googleUrl = startGoogleOAuth();
+  const googleUrl = googleEnabled ? startGoogleOAuth() : null;
 
   return (
     <div className="mode-page">
@@ -71,8 +80,8 @@ const AuthPage: React.FC = () => {
 
           <p className="assistance-description">
             {authBackend === "supabase"
-              ? "Connected to Supabase Free-Tier Auth with Row Level Security."
-              : "No cloud project connected yet. Accounts created here are hashed (PBKDF2-SHA256) and stored locally in your browser. Guest play stays fully available."}
+              ? "Sign in to keep your games and learning progress with your account."
+              : "Local account mode. Your account stays in this browser. You can also play without an account."}
           </p>
 
           {isAuthenticated && (
@@ -153,17 +162,12 @@ const AuthPage: React.FC = () => {
 
           <div className="auth-oauth-row">
             {googleUrl ? (
-              <>
-                <a href={googleUrl} className="ghost-btn" style={{ width: "100%", justifyContent: "center" }}>
-                  Continue with Google (Supabase OAuth)
-                </a>
-                <p className="analysis-note" style={{ marginTop: 6, marginBottom: 0 }}>
-                  Requires Google OAuth provider to be enabled in your Supabase Auth project settings.
-                </p>
-              </>
+              <a href={googleUrl} className="ghost-btn" style={{ width: "100%", justifyContent: "center" }}>
+                Continue with Google
+              </a>
             ) : (
               <p className="analysis-note">
-                Google OAuth unlocks automatically when free Supabase Auth credentials (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) are configured.
+                Google sign-in is not currently available. Use email or continue as a guest.
               </p>
             )}
           </div>

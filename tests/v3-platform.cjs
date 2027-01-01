@@ -212,3 +212,36 @@ describe("Vocal Chess 3.0 — SQL RLS Migration & PWA Security Rules", () => {
     assert.match(manifest.name, /^Vocal Chess/);
   });
 });
+
+describe("Release candidate — account-scoped workspace storage", () => {
+  it("isolates guest and account learning and saved games, preserving explicit migration", () => {
+    const storage = createMemoryStorage();
+    const gp = require(path.join(outDir, "gamePersistence.js"));
+    const { Chess } = require("chess.js");
+    const guest = lp.createEmptyLearningProfile();
+    guest.gamesPlayed = 7;
+    lp.saveLearningProfile(guest, storage);
+    const a = mig.workspaceStorage("account-a", storage);
+    const b = mig.workspaceStorage("account-b", storage);
+    assert.equal(lp.loadLearningProfile(a).gamesPlayed, 0);
+    assert.equal(lp.loadLearningProfile(b).gamesPlayed, 0);
+    const profile = lp.createEmptyLearningProfile();
+    profile.gamesPlayed = 3;
+    lp.saveLearningProfile(profile, a);
+    const chess = new Chess();
+    chess.move("e4");
+    gp.saveGame(chess, "beginner", { isAiMode: false, playerColor: "w", difficulty: "easy", paused: false }, a);
+    assert.equal(lp.loadLearningProfile(a).gamesPlayed, 3);
+    assert.equal(gp.loadSavedGame(a).moveCount, 1);
+    assert.equal(gp.loadSavedGame(b), null);
+    assert.equal(gp.loadSavedGame(storage), null);
+    assert.equal(lp.loadLearningProfile(b).gamesPlayed, 0);
+    gp.clearSavedGame(a);
+    assert.equal(gp.loadSavedGame(a), null);
+    assert.equal(lp.loadLearningProfile(a).gamesPlayed, 3);
+    assert.equal(lp.loadLearningProfile(storage).gamesPlayed, 7);
+    mig.migrateGuestDataToAccount("account-b", {}, storage);
+    assert.equal(lp.loadLearningProfile(b).gamesPlayed, 7);
+    assert.equal(lp.loadLearningProfile(a).gamesPlayed, 3);
+  });
+});

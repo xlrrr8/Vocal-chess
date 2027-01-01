@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { HashRouter as Router, Routes, Route, Navigate, useParams, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
 import ModeSelection from "./ModeSelection";
@@ -24,8 +24,9 @@ type RegisterHandler = (handler: TranscriptHandler | null) => void;
 
 const GameRoute: React.FC<{ register: RegisterHandler }> = ({ register }) => {
   const { mode } = useParams<{ mode: string }>();
+  const { user } = useAuth();
   if (!isGameMode(mode)) return <Navigate to="/modes" replace />;
-  return <Game key={mode} mode={mode} registerVoiceHandler={register} />;
+  return <Game key={user.id + ":" + mode} mode={mode} registerVoiceHandler={register} />;
 };
 
 const VoiceRouter: React.FC = () => {
@@ -34,6 +35,21 @@ const VoiceRouter: React.FC = () => {
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [activeProvider, setActiveProvider] = useState<VoiceProvider>("none");
   const gameHandler = useRef<TranscriptHandler | null>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  // The voice ribbon wraps on smaller screens. Measure the actual height so
+  // sticky navigation and board sizing never overlap it at increased zoom.
+  useEffect(() => {
+    const bar = barRef.current;
+    const shell = shellRef.current;
+    if (!bar || !shell) return;
+    const measure = () => shell.style.setProperty("--vc-acoustic-height", Math.ceil(bar.getBoundingClientRect().height) + "px");
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(bar);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [location.pathname.startsWith("/prototypes")]);
   const register = useCallback<RegisterHandler>((handler) => {
     gameHandler.current = handler;
   }, []);
@@ -79,7 +95,7 @@ const VoiceRouter: React.FC = () => {
   const providerSuffix = activeProvider !== "none" ? ` · ${PROVIDER_LABELS[activeProvider]}` : "";
 
   return (
-    <div className="voice-session-shell">
+    <div className="voice-session-shell" ref={shellRef}>
       <a
         href="#main-content"
         className="skip-link"
@@ -87,13 +103,13 @@ const VoiceRouter: React.FC = () => {
           event.preventDefault();
           const main = document.getElementById("main-content");
           main?.focus();
-          main?.scrollIntoView();
+          main?.scrollIntoView({ block: "start" });
         }}
       >
         Skip to main content
       </a>
 
-      <aside className="voice-session-bar" aria-label="Persistent acoustic voice control and microphone">
+      <aside ref={barRef} className="voice-session-bar" aria-label="Persistent acoustic voice control and microphone">
         <div className="voice-session-inner">
           <div className="voice-session-context">
             <strong>Voice control{providerSuffix}</strong>
@@ -117,7 +133,7 @@ const VoiceRouter: React.FC = () => {
               title="Stop speaking"
               onClick={() => stopSpeaking()}
             >
-              Mute
+              Stop speech
             </button>
           </div>
 
@@ -151,7 +167,7 @@ const VoiceRouter: React.FC = () => {
 const ThemedShell: React.FC = () => {
   const { user } = useAuth();
   return (
-    <PreferencesProvider userId={user.id}>
+    <PreferencesProvider key={user.id} userId={user.id}>
       <VoiceRouter />
     </PreferencesProvider>
   );

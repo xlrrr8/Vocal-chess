@@ -20,10 +20,11 @@ export function useGamePersistence(
   game: Chess,
   fen: string,
   settings: SavedGameSettings,
-  readyToAutosave: boolean
+  readyToAutosave: boolean,
+  storage?: Storage | null
 ) {
   const [savedRecord, setSavedRecord] = useState<SavedGameRecord | null>(() => {
-    const loaded = loadSavedGame();
+    const loaded = loadSavedGame(storage);
     if (loaded && loaded.moveCount > 0) return loaded;
     return null;
   });
@@ -33,24 +34,24 @@ export function useGamePersistence(
     if (!readyToAutosave) return;
     if (game.history().length === 0) return;
     if (game.isGameOver()) {
-      clearSavedGame();
+      clearSavedGame(storage);
       setSavedRecord(null);
       return;
     }
-    const ok = saveGame(game, mode, settings);
+    const ok = saveGame(game, mode, settings, storage);
     if (ok) {
       setSavedRecord(null);
     }
-  }, [readyToAutosave, game, fen, mode, settings]);
+  }, [readyToAutosave, game, fen, mode, settings, storage]);
 
   const dismissSavedRecord = useCallback(() => {
     setSavedRecord(null);
   }, []);
 
   const discardSavedGame = useCallback(() => {
-    clearSavedGame();
+    clearSavedGame(storage);
     setSavedRecord(null);
-  }, []);
+  }, [storage]);
 
   const exportPgnText = useCallback(
     () =>

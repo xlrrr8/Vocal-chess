@@ -33,6 +33,10 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
   const [navOpen, setNavOpen] = useState(false);
 
   const avatar = getAvatarSpec(loadProfileExtras(user.id).avatarId);
+  useEffect(() => {
+    setNavOpen(false);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -65,6 +69,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
             type="button"
             className="ds-btn ds-btn-secondary ds-btn-sm vc-nav-toggle"
             aria-expanded={navOpen}
+            aria-controls="vc-navigation-links"
             aria-label="Toggle navigation menu"
             onClick={() => setNavOpen((v) => !v)}
           >
@@ -72,7 +77,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
           </button>
         </div>
 
-        <nav className="vc-nav-list">
+        <nav id="vc-navigation-links" className="vc-nav-list" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.to;
             return (
@@ -80,6 +85,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
                 key={item.to}
                 to={item.to}
                 className={`vc-nav-item ${active ? "vc-nav-active" : ""}`}
+                aria-current={active ? "page" : undefined}
                 onClick={() => setNavOpen(false)}
               >
                 <span aria-hidden="true" className="vc-nav-icon">{item.icon}</span>
@@ -91,6 +97,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
             <Link
               to="/admin"
               className={`vc-nav-item ${pathname === "/admin" ? "vc-nav-active" : ""}`}
+              aria-current={pathname === "/admin" ? "page" : undefined}
               onClick={() => setNavOpen(false)}
             >
               <span aria-hidden="true" className="vc-nav-icon">⚙</span>
@@ -137,12 +144,8 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
               {subtitle && <p>{subtitle}</p>}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Link to="/settings" className="ds-btn ds-btn-secondary">
-                Customize
-              </Link>
-              <Link to="/modes" className="ds-btn ds-btn-primary">
-                Play Chess →
-              </Link>
+              {pathname !== "/settings" && <Link to="/settings" className="ds-btn ds-btn-secondary">Customize</Link>}
+              {pathname !== "/modes" && <Link to="/modes" className="ds-btn ds-btn-primary">Play Chess →</Link>}
             </div>
           </header>
         )}

@@ -113,8 +113,8 @@ describe("Vocal Chess 4.0 Phase 2 — Unified Navigation, Galleries & Hygiene", 
     // Verify real live narration routes through Kokoro-82M when enabled & ready (with echo-guard & fallback)
     const narrationSrc = fs.readFileSync(path.join(REPO_ROOT, "src/voice/narrationService.ts"), "utf8");
     assert.match(narrationSrc, /speakWithKokoro/);
-    assert.match(narrationSrc, /isKokoroReady/);
-    assert.match(narrationSrc, /speakWithBrowserFallback/);
+    assert.match(narrationSrc, /getKokoroRuntimeStatus/);
+    assert.match(narrationSrc, /startBrowser/);
     assert.match(narrationSrc, /vocal-chess-narration/);
 
     // Verify no legacy indigo chart fills or purple Auth active pills remain
@@ -124,7 +124,7 @@ describe("Vocal Chess 4.0 Phase 2 — Unified Navigation, Galleries & Hygiene", 
     const appCss = fs.readFileSync(path.join(REPO_ROOT, "src/design-system/v4-app.css"), "utf8");
     assert.doesNotMatch(historySrc, /#6366f1/);
     assert.doesNotMatch(assistantSrc, /#a5b4fc/);
-    assert.match(authSrc, /Requires Google OAuth provider/);
+    assert.match(authSrc, /googleEnabled/);
     assert.match(appCss, /button\[aria-selected="true"\]/);
   });
 });

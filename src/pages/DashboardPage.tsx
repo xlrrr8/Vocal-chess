@@ -8,8 +8,7 @@ import { clearAccountMemory, loadAccountMemory } from "../platform/memory/accoun
 import type { MemoryEntry } from "../platform/memory/accountMemory";
 import { fetchCloudMemory } from "../platform/sync/supabaseCloudSync";
 import { clearSyncQueueForUser } from "../platform/sync/syncEngine";
-import { createEmptyLearningProfile, loadLearningProfile, saveLearningProfile } from "../learning/learningProfile";
-import { loadSavedGame } from "../gamePersistence";
+import { createEmptyLearningProfile } from "../learning/learningProfile";
 import { GAME_MODES } from "../gameModes";
 import {
   CHESS_AVATARS,
@@ -22,7 +21,7 @@ import type { AvatarId } from "../platform/profile/userProfileExtras";
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, session, authBackend, supabaseClient, hasGuestDataToMigrate, migrateGuestData, updateDisplayName, logout, hasMinRole, syncNotice } = useAuth();
+  const { user, session, authBackend, supabaseClient, hasGuestDataToMigrate, migrateGuestData, updateDisplayName, logout, syncNotice } = useAuth();
   const [nameInput, setNameInput] = useState(user.displayName);
   const [statusMsg, setStatusMsg] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
@@ -40,15 +39,17 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     document.title = "Dashboard | Vocal Chess";
+    let active = true;
+    setCloudMemory([]);
     if (authBackend === "supabase" && supabaseClient && session?.accessToken) {
-      void fetchCloudMemory(supabaseClient, user.id, session.accessToken).then(setCloudMemory);
+      void fetchCloudMemory(supabaseClient, user.id, session.accessToken).then(entries => { if (active) setCloudMemory(entries); }).catch(() => {});
     }
+    return () => { active = false; };
   }, [authBackend, supabaseClient, session?.accessToken, user.id]);
 
   const accountBundle = useMemo(() => loadAccountData(user.id), [user.id, refreshTick]);
-  const liveGuestProfile = useMemo(() => loadLearningProfile(), [refreshTick]);
-  const profile = accountBundle?.learningProfile ?? liveGuestProfile;
-  const savedGame = accountBundle?.savedGame ?? loadSavedGame();
+  const profile = accountBundle?.learningProfile ?? createEmptyLearningProfile();
+  const savedGame = accountBundle?.savedGame ?? null;
   const memoryEntries = useMemo(
     () => (cloudMemory.length ? cloudMemory : loadAccountMemory(user.id)),
     [cloudMemory, user.id, refreshTick]
@@ -148,11 +149,7 @@ const DashboardPage: React.FC = () => {
 
   const handleConfirmClear = () => {
     const empty = createEmptyLearningProfile();
-    if (accountBundle) {
-      saveAccountData({ ...accountBundle, learningProfile: empty, migratedAt: new Date().toISOString() });
-    } else {
-      saveLearningProfile(empty);
-    }
+    saveAccountData({ userId: user.id, savedGame: accountBundle?.savedGame ?? null, learningProfile: empty, migratedAt: accountBundle?.migratedAt ?? new Date().toISOString() });
     clearAccountMemory(user.id);
     clearSyncQueueForUser(user.id);
     setCloudMemory([]);
@@ -175,7 +172,6 @@ const DashboardPage: React.FC = () => {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link to="/assistant" className="ghost-btn">AI Assistant</Link>
           <Link to="/history" className="ghost-btn">History &amp; Analytics</Link>
-          {hasMinRole("admin") && <Link to="/admin" className="ghost-btn">Admin Console</Link>}
         </div>
         <button type="button" className="ghost-btn danger" onClick={() => void handleLogout()}>
           Sign Out
@@ -239,11 +235,11 @@ const DashboardPage: React.FC = () => {
             <svg viewBox="0 0 360 130" className="vc-chart-svg" role="img" aria-label="Recorded blunder, mistake, and inaccuracy counts">
               {errorBars.map((bar, idx) => {
                 const y = 12 + idx * 38;
-                const width = Math.max(6, (bar.value / maxErr) * 200);
+                const width = (bar.value / maxErr) * 200;
                 return (
                   <g key={bar.label}>
                     <text x="0" y={y + 16} fill="var(--ds-text-secondary)" fontSize="13">{bar.label}</text>
-                    <rect x="108" y={y + 2} width="200" height="20" rx="6" fill="var(--ds-border)" />
+                    <rect x="108" y={y + 2} width="200" height="20" rx="6" fill="var(--ds-surface-hover)" />
                     <rect x="108" y={y + 2} width={width} height="20" rx="6" fill={bar.color} />
                     <text x="318" y={y + 16} fill="var(--ds-text)" fontSize="13" fontWeight="700">{bar.value}</text>
                   </g>

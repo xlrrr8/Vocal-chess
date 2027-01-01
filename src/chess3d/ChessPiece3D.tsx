@@ -127,8 +127,8 @@ const ChessPiece3D: React.FC<ChessPiece3DProps> = ({
     }
   });
 
-  // Face knights cleanly across the board toward their opponent
-  const rotY = type === "n" ? (color === "w" ? 0 : Math.PI) : 0;
+  // Turn knights side-on so their horse profiles are distinguishable at the standard camera angle.
+  const rotY = type === "n" ? (color === "w" ? Math.PI / 2 : -Math.PI / 2) : 0;
 
   return (
     <group
@@ -203,7 +203,7 @@ export const CapturedPieceGhost3D: React.FC<{
   });
 
   return (
-    <group ref={ref} position={[x, 0, z]}>
+    <group ref={ref} position={[x, 0, z]} rotation={[0, type === "n" ? (color === "w" ? Math.PI / 2 : -Math.PI / 2) : 0, 0]}>
       {assembly.map((part, idx) => (
         <mesh
           key={idx}

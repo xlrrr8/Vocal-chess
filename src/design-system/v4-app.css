@@ -551,3 +551,98 @@
     transition: none !important;
   }
 }
+
+/* Release candidate: cohesive contrast, keyboard focus, and usable workspace.
+   Keep all overrides scoped to application components rather than board art. */
+:root, [data-theme="dark"] { --vc-on-accent: #1d1409; }
+[data-theme="light"] {
+  --vc-on-accent: #fff;
+  --ds-accent: #805514;
+  --ds-accent-hover: #68430e;
+}
+.ds-btn-primary, .primary-btn, .auth-tabs [aria-selected="true"],
+.vc-view-seg-btn[aria-pressed="true"], .v4-chip-active, .vc-brand-mark, .v32-monogram {
+  color: var(--vc-on-accent) !important;
+}
+.auth-tabs [aria-selected="true"] {
+  background: var(--ds-accent) !important;
+  border-color: var(--ds-accent) !important;
+}
+.assistant-user {
+  background: var(--ds-accent-soft) !important;
+  color: var(--ds-text) !important;
+  border: 1px solid var(--ds-border-strong) !important;
+}
+.assistant-assistant, .assistant-chat-log {
+  background: var(--ds-bg-subtle) !important;
+  color: var(--ds-text) !important;
+  border-color: var(--ds-border) !important;
+}
+.assistant-bubble { overflow-wrap: anywhere; }
+.vc-content, .v32-dock, .vc-customizer-grid > *, .v4-gallery-card { min-width: 0; }
+.vc-3d-quick-panel { max-width: none; }
+.v32-dock .vc-3d-quick-panel select { width: 100%; min-width: 0; }
+.voice-session-bar .mic-button:focus-visible { outline-color: var(--ds-border-focus); }
+.voice-session-bar .voice-status { color: var(--ds-text-secondary); }
+#main-content { scroll-margin-top: calc(var(--vc-acoustic-height, 62px) + 12px); }
+@media (min-width: 821px) {
+  .vc-sidebar {
+    position: sticky;
+    top: var(--vc-acoustic-height, 62px);
+    height: calc(100dvh - var(--vc-acoustic-height, 62px));
+    align-self: start;
+    overflow: auto;
+  }
+}
+@media (min-width: 1081px) {
+  .app-main.v32-main { grid-template-columns: minmax(0, 1fr) clamp(302px, 27vw, 368px); }
+  .side-section.vc-right-rail.v32-dock {
+    border-left: 1px solid var(--ds-border);
+    border-top: 0;
+    max-height: max(420px, calc(100dvh - var(--vc-acoustic-height, 62px) - 50px));
+    overflow-y: auto;
+  }
+  .v32-stage .board-grid-container, .v32-stage .vc-player-strip {
+    --board-dim: max(280px, min(calc(100dvh - var(--vc-acoustic-height, 62px) - 185px), calc(100vw - 490px), 580px));
+    width: var(--board-dim);
+  }
+  .v32-stage .vc-player-strip { max-width: 100%; }
+  .v32-stage .vc-board-3d-container {
+    height: max(300px, min(calc(100dvh - var(--vc-acoustic-height, 62px) - 225px), 545px)) !important;
+  }
+}
+@media (max-width: 600px) {
+  .voice-session-inner { gap: 6px; padding-inline: 0; }
+  .v4-voice-bar-actions { gap: 2px; }
+  .v4-voice-bar-actions button { padding-inline: 5px; font-size: .69rem; }
+  .voice-session-context span { font-size: .72rem; }
+  .assistant-bubble { max-width: 96%; }
+  .vc-3d-quick-panel > div { grid-template-columns: 1fr !important; }
+  .vc-customizer-grid select { width: 100%; }
+}
+
+/* A restrained studio surface, softer wood grain and high-contrast status. */
+[data-board-theme="royal-wood"] .square-dark,
+[data-board-theme="royal-wood"] .square-light {
+  background-image: repeating-linear-gradient(88deg, rgba(78,46,22,.018) 0 1px, transparent 1px 6px);
+}
+.v32-stage .vc-piece-svg { filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.22)); }
+.ds-toast-info {
+  background: var(--ds-accent-soft);
+  color: var(--ds-text);
+  border-color: var(--ds-border-strong);
+}
+@media (min-width: 1081px) {
+  .board-section.v32-stage { justify-content: flex-start; padding-top: 24px; }
+  .v32-shell .app-main { align-items: start; }
+}
+@media (max-width: 820px) {
+  .v32-shell .v32-icon-rail { padding: 4px 8px; }
+  .v32-shell .vc-game-header.v32-ribbon { padding-block: 6px; }
+  .v32-shell .board-section.v32-stage { padding-top: 4px; gap: 6px; }
+  .voice-session-bar { padding: 5px 12px; }
+  .voice-session-inner .voice-session-context { display: flex; }
+  .voice-session-inner .voice-session-context strong { font-size: .78rem; }
+  .voice-session-inner .voice-session-context span { display: none; }
+  .voice-session-inner .voice-status { max-width: 130px; }
+}

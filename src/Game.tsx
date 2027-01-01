@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { GAME_MODES } from "./gameModes";
 import type { GameMode } from "./gameModes";
 import { answerAssistance, parseAssistance, positionStatus, spokenMove } from "./voiceAssistance";
@@ -10,6 +10,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 import PromotionDialog from "./components/PromotionDialog";
 import type { PromotionPiece } from "./components/PromotionDialog";
 import { useAuth } from "./platform/auth/AuthContext";
+import { workspaceStorage } from "./platform/sync/migrationService";
 import { loadAccountMemory, recordAccountMemory, summarizeMemoryForAgent } from "./platform/memory/accountMemory";
 import { recordTelemetryEvent } from "./platform/admin/telemetry";
 import LearningPracticePanel from "./components/LearningPracticePanel";
@@ -183,20 +184,26 @@ interface GameProps {
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
   const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
+  const storage = useMemo(() => workspaceStorage(isAuthenticated ? user.id : null), [isAuthenticated, user.id]);
   const { prefs, effectiveTheme, updateAppearance } = usePreferences();
   const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
   const [quickCustomizeOpen, setQuickCustomizeOpen] = useState(false);
   const webglSupport = useMemo(() => detectWebGLSupport(), []);
   const [webglFallbackMsg, setWebglFallbackMsg] = useState("");
+  const { search } = useLocation();
   const [viewModeOverride, setViewModeOverride] = useState<"2d" | "3d" | null>(() => {
-    try {
-      const hash = window.location.hash || "";
-      if (hash.includes("view=3d")) return "3d";
-      if (hash.includes("view=2d")) return "2d";
-    } catch {}
-    return null;
+    const view = new URLSearchParams(search).get("view");
+    return view === "3d" || view === "2d" ? view : null;
   });
-  const requestedViewMode: "2d" | "3d" = viewModeOverride ?? prefs.appearance.boardViewMode;
+  useEffect(() => {
+    const view = new URLSearchParams(search).get("view");
+    if (view === "3d" || view === "2d") {
+      setViewModeOverride(view);
+      setWebglFallbackMsg("");
+    }
+  }, [search]);
+  const requestedViewMode: "2d" | "3d" = viewModeOverride ??
+    ((mode === "visually-impaired" || mode === "physically-disabled") ? "2d" : prefs.appearance.boardViewMode);
   const activeViewMode: "2d" | "3d" =
     requestedViewMode === "3d" && !webglSupport.supported ? "2d" : requestedViewMode;
   useEffect(() => {
@@ -292,7 +299,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const [pendingImportPgn, setPendingImportPgn] = useState<{ pgn: string; moveCount: number } | null>(null);
   const [pendingResetLearning, setPendingResetLearning] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; color: "w" | "b" } | null>(null);
-  const [learningProfile, setLearningProfile] = useState<LearningProfile>(() => loadLearningProfile());
+  const [learningProfile, setLearningProfile] = useState<LearningProfile>(() => loadLearningProfile(storage));
   const [activeExercise, setActiveExercise] = useState<PracticeExercise | null>(null);
 
   const {
@@ -362,7 +369,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     exportPgnText,
     downloadPgn,
     parseImport,
-  } = useGamePersistence(mode, gameRef.current, fen, persistenceSettings, moves.length > 0);
+  } = useGamePersistence(mode, gameRef.current, fen, persistenceSettings, moves.length > 0, storage);
 
   const isAiTurn = (game: Chess) => isAiMode && game.turn() !== playerColor;
   const aiColorLabel = playerColor === "w" ? "Black" : "White";
@@ -1125,7 +1132,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         mistakePositions,
       });
       setLearningProfile(updated);
-      saveLearningProfile(updated);
+      saveLearningProfile(updated, storage);
       if (isAuthenticated) {
         const entry = {
           topic: "Game Analysis",
@@ -1626,6 +1633,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               type="button"
               className="ds-btn ds-btn-ghost ds-btn-sm"
               aria-expanded={quickCustomizeOpen}
+              aria-controls="vc-quick-customizer"
               onClick={() => setQuickCustomizeOpen((v) => !v)}
             >
               Customize
@@ -1654,66 +1662,6 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             )}
             {webglFallbackMsg && (
               <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
-            )}
-            {quickCustomizeOpen && (
-              <div className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization" style={{ gridTemplateColumns: "1fr" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
-                  <label>
-                    <span>Board theme</span>
-                    <select
-                      value={prefs.appearance.boardTheme}
-                      onChange={(e) => updateAppearance({ boardTheme: e.target.value as BoardThemeId })}
-                    >
-                      {BOARD_THEMES.map((t) => (
-                        <option key={t.id} value={t.id}>{t.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Piece style</span>
-                    <select
-                      value={prefs.appearance.pieceStyle}
-                      onChange={(e) => updateAppearance({ pieceStyle: e.target.value as PieceStyleId })}
-                    >
-                      {PIECE_STYLES.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>3D Camera</span>
-                    <select
-                      value={prefs.appearance.cameraPreset}
-                      onChange={(e) => updateAppearance({ cameraPreset: e.target.value as CameraPresetPref })}
-                    >
-                      {CAMERA_PRESETS.map((c) => (
-                        <option key={c.id} value={c.id}>{c.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>3D Quality</span>
-                    <select
-                      value={prefs.appearance.graphicsQuality}
-                      onChange={(e) => updateAppearance({ graphicsQuality: e.target.value as GraphicsQualityPref })}
-                    >
-                      <option value="auto">Auto (Adaptive)</option>
-                      <option value="high">High (Shadows + Reflections)</option>
-                      <option value="balanced">Balanced</option>
-                      <option value="lite">Lite (Fast / Low GPU)</option>
-                    </select>
-                  </label>
-                </div>
-                <details style={{ marginTop: 4 }}>
-                  <summary style={{ cursor: "pointer", fontSize: "0.76rem", color: "var(--ds-accent-text)", fontWeight: 600 }}>
-                    Visual board &amp; piece preview gallery
-                  </summary>
-                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-                    <BoardThemeGallery compact value={prefs.appearance.boardTheme} onChange={(boardTheme) => updateAppearance({ boardTheme })} />
-                    <PieceStyleGallery compact value={prefs.appearance.pieceStyle} boardTheme={prefs.appearance.boardTheme} onChange={(pieceStyle) => updateAppearance({ pieceStyle })} />
-                  </div>
-                </details>
-              </div>
             )}
             {activeViewMode === "3d" && (
               <div className="vc-3d-toolbar" role="toolbar" aria-label="3D camera views">
@@ -1793,10 +1741,10 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                       pieceStyle={prefs.appearance.pieceStyle}
                       orientation={playerColor}
                       cameraPreset={prefs.appearance.cameraPreset}
-                      quality={prefs.appearance.graphicsQuality}
+                      quality={prefs.appearance.graphicsQuality === "auto" && webglSupport.isSoftware ? "lite" : prefs.appearance.graphicsQuality}
                       onWebGLFallback={(reason) => {
+                        setViewModeOverride("2d");
                         setWebglFallbackMsg(`3D unavailable (${reason}) — switched to accessible 2D board.`);
-                        setViewMode("2d");
                       }}
                     />
                   </React.Suspense>
@@ -1833,18 +1781,73 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   <span className="ds-badge" aria-live="polite">{gameStatus}</span>
-                  <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => repeatLastAnnouncement()} title="Repeat last spoken announcement">
-                    Repeat
-                  </button>
-                  <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => stopSpeaking()} title="Stop speaking">
-                    Stop
-                  </button>
                 </div>
               </div>
             </div>
           </section>
 
           <section className="side-section vc-right-rail v32-dock">
+            {quickCustomizeOpen && (
+              <div id="vc-quick-customizer" className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization" style={{ gridTemplateColumns: "1fr" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                  <label>
+                    <span>Board theme</span>
+                    <select
+                      value={prefs.appearance.boardTheme}
+                      onChange={(e) => updateAppearance({ boardTheme: e.target.value as BoardThemeId })}
+                    >
+                      {BOARD_THEMES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Piece style</span>
+                    <select
+                      value={prefs.appearance.pieceStyle}
+                      onChange={(e) => updateAppearance({ pieceStyle: e.target.value as PieceStyleId })}
+                    >
+                      {PIECE_STYLES.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>3D Camera</span>
+                    <select
+                      value={prefs.appearance.cameraPreset}
+                      onChange={(e) => updateAppearance({ cameraPreset: e.target.value as CameraPresetPref })}
+                    >
+                      {CAMERA_PRESETS.map((c) => (
+                        <option key={c.id} value={c.id}>{c.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>3D Quality</span>
+                    <select
+                      value={prefs.appearance.graphicsQuality}
+                      onChange={(e) => updateAppearance({ graphicsQuality: e.target.value as GraphicsQualityPref })}
+                    >
+                      <option value="auto">Auto (Adaptive)</option>
+                      <option value="high">High (Shadows + Reflections)</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="lite">Lite (Fast / Low GPU)</option>
+                    </select>
+                  </label>
+                </div>
+                <details style={{ marginTop: 4 }}>
+                  <summary style={{ cursor: "pointer", fontSize: "0.76rem", color: "var(--ds-accent-text)", fontWeight: 600 }}>
+                    Visual board &amp; piece preview gallery
+                  </summary>
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
+                    <BoardThemeGallery compact value={prefs.appearance.boardTheme} onChange={(boardTheme) => updateAppearance({ boardTheme })} />
+                    <PieceStyleGallery compact value={prefs.appearance.pieceStyle} boardTheme={prefs.appearance.boardTheme} onChange={(pieceStyle) => updateAppearance({ pieceStyle })} />
+                  </div>
+                </details>
+              </div>
+            )}
+
             <div className="v32-sanctuary-voice" aria-label="Voice and narration controls">
               <div className="v32-voice-cta-row">
                 <span className="ds-badge ds-badge-accent">Voice &amp; Narration</span>
@@ -2089,14 +2092,14 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               onToggleEnabled={(enabled) => {
                 const next = { ...learningProfile, enabled };
                 setLearningProfile(next);
-                saveLearningProfile(next);
+                saveLearningProfile(next, storage);
               }}
               onRequestReset={() => setPendingResetLearning(true)}
               onStartPractice={() => setActiveExercise(selectNextExercise(learningProfile))}
               onCompleteExercise={(ex) => {
                 const next = recordExerciseCompleted(learningProfile, ex.id);
                 setLearningProfile(next);
-                saveLearningProfile(next);
+                saveLearningProfile(next, storage);
                 if (isAuthenticated) {
                   const entry = {
                     topic: "Practice Completed",
@@ -2130,7 +2133,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
           cancelLabel="Cancel"
           onConfirm={() => {
             setPendingResetLearning(false);
-            setLearningProfile(resetLearningProfile());
+            setLearningProfile(resetLearningProfile(storage));
             setActiveExercise(null);
           }}
           onCancel={() => setPendingResetLearning(false)}
@@ -2165,7 +2168,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         />
 
         <footer className="app-footer">
-          <span>Vocal Chess 3.2 · Hybrid Atelier, Instrument &amp; Sanctuary workspace · Live engine evaluation</span>
+          <span>Vocal Chess 4.0 · Live engine evaluation</span>
         </footer>
       </div>
     </div>

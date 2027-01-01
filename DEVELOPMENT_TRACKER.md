@@ -271,6 +271,15 @@ packages/ (future extraction)
 - **Build & Tests:** `typecheck` PASS (`0` errors), `vite build` PASS (`index` `178.71 kB` gzipped; lazy `ChessBoard3D` `256.89 kB` gzipped), `npm audit` **`0 vulnerabilities`**, `npm test` **17/17 Node suites passed**, `npm run test:e2e` **9/9 Chromium E2E passed**.
 - **Strict Isolation:** Production `main` (`v3.0.0`), database records, RLS policies, admin-only Preview AI, and atomic quotas remain completely untouched. Expenditure: **₹0**.
 
+---
 
+### V4 release candidate — independent reliability and experience review
 
-
+- Base: `8ac39a2` on `vocal-chess-v4-3d`. Candidate is isolated; no production merge, deployment, secret changes, dependency additions, or database migrations.
+- UI: board-first layout, adaptive sticky navigation and voice bar, live hero interactions, simpler mode and customization controls, and real WebGL screenshot comparison. 2D remains the default for accessibility-first modes.
+- Narration: cancellation and request identity guard synthesis and playback; a stopped or replaced utterance cannot resume later. Optional q8 Kokoro loading is explicit, with browser speech fallback and clear engine status. Physical neural audio and hardware echo checks are still pending.
+- Privacy: guest and account-local saved games, learning data, and preferences are isolated; explicit migration preserved. Existing cloud sync and RLS contracts are unchanged.
+- PWA: pre-cache the current hashed application JS/CSS plus Stockfish; cache lookup for same-origin immutable assets handles differing Origin headers. Auth and API requests stay uncached.
+- TypeScript and production build passed. Existing build-size warning remains for lazy 3D and main chunks. All 17 Node suites completed: 131 tests passed, one optional Vosk hardware/server integration test skipped (model absent), zero failures. Five Supabase contract tests passed, with the live probe conditional on local configuration (not supplied here). npm audit reported zero vulnerabilities.
+- Actual hardware testing (microphone, speakers, screen reader, native phone install, GPU performance), real Kokoro model download/playback, and live authenticated sync remain outstanding. No claim of 10/10 perfection or production deployment.
+- Browser verification: 9 existing Chromium E2E cases passed; 2 new cases (real WebGL 3D/2D state preservation and first-visit offline shell reload) passed in a targeted rerun after fixing the offline cache lookup. Actual WebGL rendered with software graphics; desktop board 580 x 580 and mobile board 364 x 364, no horizontal overflow at 390 px.

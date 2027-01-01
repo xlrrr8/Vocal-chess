@@ -2,7 +2,7 @@
 // Zero duplicate inflation; never invents user statistics or games.
 
 import type { LearningProfile } from "../../learning/learningProfile";
-import { LEARNING_STORAGE_KEY, loadLearningProfile } from "../../learning/learningProfile";
+import { LEARNING_STORAGE_KEY, loadLearningProfile, createEmptyLearningProfile } from "../../learning/learningProfile";
 import type { SavedGameRecord } from "../../gamePersistence";
 import { STORAGE_KEY as SAVED_GAME_KEY, loadSavedGame } from "../../gamePersistence";
 
@@ -182,4 +182,43 @@ export function migrateGuestDataToAccount(
     exercisesMerged: exercisesAdded,
     mistakesMerged: mistakesAdded,
   };
+}
+
+/** Redirect only the two workspace records into the existing account bundle.
+ * Never implicitly read guest data for an authenticated account. Guest migration
+ * stays explicit and old account bundles remain readable. */
+export function workspaceStorage(
+  userId: string | null,
+  storage: Storage | null = getSafeStorage()
+): Storage | null {
+  if (!userId || !storage) return storage;
+  const keys = [LEARNING_STORAGE_KEY, SAVED_GAME_KEY];
+  const read = () => loadAccountData(userId, storage);
+  const write = (key: string, raw: string | null) => {
+    if (!keys.includes(key)) return;
+    const current = read();
+    const bundle: AccountDataBundle = {
+      userId,
+      learningProfile: current?.learningProfile ?? createEmptyLearningProfile(),
+      savedGame: current?.savedGame ?? null,
+      migratedAt: current?.migratedAt ?? new Date().toISOString(),
+    };
+    if (key === LEARNING_STORAGE_KEY) bundle.learningProfile = raw ? JSON.parse(raw) : createEmptyLearningProfile();
+    else bundle.savedGame = raw ? JSON.parse(raw) : null;
+    // Let actual storage errors reach the existing saveGame/saveLearningProfile handlers.
+    storage.setItem(accountKey(userId), JSON.stringify(bundle));
+  };
+  const adapter: Storage = {
+    get length() { return keys.filter(k => adapter.getItem(k) !== null).length; },
+    key(index) { return keys.filter(k => adapter.getItem(k) !== null)[index] ?? null; },
+    getItem(key) {
+      const bundle = read();
+      const value = key === LEARNING_STORAGE_KEY ? bundle?.learningProfile : key === SAVED_GAME_KEY ? bundle?.savedGame : null;
+      return value == null ? null : JSON.stringify(value);
+    },
+    setItem(key, value) { write(key, value); },
+    removeItem(key) { write(key, null); },
+    clear() { storage.removeItem(accountKey(userId)); },
+  };
+  return adapter;
 }

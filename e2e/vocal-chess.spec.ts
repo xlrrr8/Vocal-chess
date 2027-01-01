@@ -303,3 +303,46 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     }
   });
 });
+
+test("release candidate: 3D route switches back to accessible 2D without remounting the game", async ({ page }) => {
+  await page.goto("/#/game/beginner?view=2d");
+  const stage = page.locator(".v32-stage-inner");
+  await expect(stage).toHaveAttribute("data-view-mode", "2d");
+  await page.getByRole("button", { name: /^e 2, White pawn/i }).click();
+  await page.getByRole("button", { name: /^e 4, empty/i }).click();
+  await expect(page.getByRole("button", { name: /^e 4, White pawn/i })).toBeVisible();
+  // Same route, different query: do not reset the position.
+  await page.goto("/#/game/beginner?view=3d");
+  const webgl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  });
+  if (webgl) {
+    await expect(stage).toHaveAttribute("data-view-mode", "3d");
+    await expect(stage.locator("canvas").first()).toBeVisible();
+  } else {
+    await expect(page.getByText(/3D graphics unavailable in this browser/i).first()).toBeVisible();
+  }
+  await page.goto("/#/game/beginner?view=2d");
+  await expect(stage).toHaveAttribute("data-view-mode", "2d");
+  await expect(page.getByRole("button", { name: /^e 4, White pawn/i })).toBeVisible();
+});
+
+test("release candidate: first-visit PWA shell and Stockfish assets are cached for offline relaunch", async ({ page, context }) => {
+  await page.goto("/#/game/normal?view=2d");
+  await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const cached = await page.evaluate(async () => {
+    const cache = await caches.open("vocal-chess-v4-static-3");
+    return (await cache.keys()).map(r => new URL(r.url).pathname);
+  });
+  expect(cached.some(p => /\/assets\/index-.*\.js$/.test(p))).toBe(true);
+  expect(cached.some(p => /\/assets\/index-.*\.css$/.test(p))).toBe(true);
+  expect(cached).toContain("/stockfish/stockfish-19-lite-single.wasm");
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
+});

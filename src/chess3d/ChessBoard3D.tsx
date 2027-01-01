@@ -202,8 +202,8 @@ const SceneContent: React.FC<SceneContentProps> = ({
         animations={animations}
       />
 
-      {/* Studio 3-point lighting with warm key, cool fill, and gleaming rim highlight for dark pieces */}
-      <hemisphereLight args={["#faf6f0", "#302419", effectiveQuality.environment ? 0.72 : 1.08]} />
+      {/* Studio 3-point lighting with warm key, cool fill, and brass rim highlight */}
+      <hemisphereLight args={["#faf6f0", "#302419", effectiveQuality.environment ? 0.8 : 1.15]} />
       <directionalLight
         position={[7.0, 12.0, 6.4]}
         intensity={effectiveQuality.environment ? 2.25 : 1.9}
@@ -220,7 +220,7 @@ const SceneContent: React.FC<SceneContentProps> = ({
         shadow-normalBias={0.022}
       />
       <directionalLight position={[-7.2, 5.8, -7.6]} intensity={1.08} color="#f5cf8f" />
-      <directionalLight position={[5.2, 4.2, -6.8]} intensity={0.62} color="#a9cbf2" />
+      <directionalLight position={[4.5, 3.8, -6.5]} intensity={0.75} color="#dce8f8" />
 
       {/* Procedural softbox reflections (zero external HDRI download!) */}
       {effectiveQuality.environment && (

@@ -1,8 +1,21 @@
-# Vocal Chess 3.0
+# Vocal Chess
 
-**Production V2 (`main`, ₹0):** [https://vocal-chess.pages.dev](https://vocal-chess.pages.dev) · **V3 Preview (`vocal-chess-v3`, ₹0):** [https://vocal-chess-v3.vocal-chess.pages.dev](https://vocal-chess-v3.vocal-chess.pages.dev) *(Stockfish 19.0.2 WASM, all 4 modes, Supabase Auth + RLS cloud sync, installable PWA, transactional atomic AI quota guard, deterministic + hybrid agentic coaching; `PUBLIC_AI_ENABLED=false` and `ADMIN_ONLY_AI=true` by default so zero cloud API quota is exposed.)*
+**Production V3 (`main`, ₹0):** [https://vocal-chess.pages.dev](https://vocal-chess.pages.dev) · **V3 Preview (`vocal-chess-v3`, ₹0):** [https://vocal-chess-v3.vocal-chess.pages.dev](https://vocal-chess-v3.vocal-chess.pages.dev) *(Stockfish 19.0.2 WASM, all 4 modes, Supabase Auth + RLS cloud sync, installable PWA, transactional atomic AI quota guard, deterministic + hybrid agentic coaching; `PUBLIC_AI_ENABLED=false` and `ADMIN_ONLY_AI=true` by default so zero cloud API quota is exposed.)*
 
 An accessible, voice-first chess platform powered by **Stockfish 19.0.2 WASM**, a **3-tier speech pipeline** (offline Vosk, Browser Web Speech, and hardened Groq Whisper proxy), **Supabase Free-Tier Auth/PostgreSQL with Row Level Security**, an **installable offline-first PWA**, and a **reusable, tool-grounded Agentic AI architecture** — designed and verified for **₹0 initial expenditure**.
+
+---
+
+## V4 release candidate (isolated development branch)
+
+The V4 preview adds 3D/2D gameplay, seven board themes and piece styles, custom camera presets, an account workspace, and optional Kokoro neural narration. This release candidate builds on commit `8ac39a2` and strengthens:
+
+- Cancellable neural narration, audible-playback status, and browser fallback; no model download without an explicit opt-in.
+- Readable board-first desktop and mobile layouts, accessible 2D defaults, and game-state-preserving 2D/3D switching.
+- Guest/account-scoped local saves, learning history, preferences, and assistant context. Existing Supabase policies and remote AI authorization are unchanged.
+- Offline initial app shell and Stockfish asset precaching; API/authenticated responses are never cached.
+
+Production and the existing V4 preview are not modified by this branch. Physical microphone/echo, screen-reader, real-device GPU, real neural voice playback, and deployed authenticated sync still require device/live verification. See the development tracker for test results and limitations.
 
 ---
 

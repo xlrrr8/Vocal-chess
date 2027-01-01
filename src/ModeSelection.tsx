@@ -20,23 +20,25 @@ const ModeSelection: React.FC = () => {
         Available gameplay modes
       </h2>
       <div className="v4-modes-grid">
-        {MODE_ORDER.map((mode, index) => {
+        {MODE_ORDER.map((mode) => {
           const config = GAME_MODES[mode];
+          const accessibleFirst = mode === "visually-impaired" || mode === "physically-disabled";
           return (
             <article key={mode} className="v4-mode-card" data-mode={mode}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <span className="v4-bento-icon" aria-hidden="true">{config.symbol}</span>
-                <span className="ds-badge">Option {index + 1}</span>
+                {accessibleFirst && <span className="ds-badge">Accessibility first</span>}
               </div>
               <h2>{config.title}</h2>
               <p>{config.description}</p>
               <div className="v4-mode-actions">
-                <Link to={`/game/${mode}?view=3d`} className="ds-btn ds-btn-primary ds-btn-sm">
-                  Play in 3D →
-                </Link>
-                <Link to={`/game/${mode}?view=2d`} className="ds-btn ds-btn-secondary ds-btn-sm">
-                  Play in 2D
-                </Link>
+                {accessibleFirst ? <>
+                  <Link to={`/game/${mode}?view=2d`} className="ds-btn ds-btn-primary">Play in 2D →</Link>
+                  <Link to={`/game/${mode}?view=3d`} className="ds-btn ds-btn-secondary">Play in 3D</Link>
+                </> : <>
+                  <Link to={`/game/${mode}?view=3d`} className="ds-btn ds-btn-primary">Play in 3D →</Link>
+                  <Link to={`/game/${mode}?view=2d`} className="ds-btn ds-btn-secondary">Play in 2D</Link>
+                </>}
               </div>
             </article>
           );

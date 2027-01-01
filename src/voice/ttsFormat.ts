@@ -63,23 +63,33 @@ export function sanitizeForSpeech(raw: string): string {
   text = text.replace(/\bHTTP\s*\d{3}\b/gi, "");
   text = text.replace(/\b(?:CONFIG_ERROR|INTERNAL_ERROR|PGRST\d+)\b/gi, "");
   text = text.replace(/https?:\/\/\S+/gi, "");
-  text = text.replace(/[*_`~#]+/g, "");
+  text = text.replace(/[*_`~]+/g, "");
   text = text.replace(/→/g, " to ");
   text = text.replace(/·/g, ", ");
 
   // Convert standalone SAN tokens (e.g. Nf3, Qxe5+, O-O, e8=Q) inside coaching prose.
-  text = text.replace(/\bO-O-O([+#])?\b/g, (_, suffix) =>
+  text = text.replace(/\bO-O-O([+#])?(?![a-zA-Z0-9])/g, (_, suffix) =>
     suffix === "#" ? "castles queenside, checkmate" : suffix === "+" ? "castles queenside, check" : "castles queenside"
   );
-  text = text.replace(/\bO-O([+#])?\b/g, (_, suffix) =>
+  text = text.replace(/\bO-O([+#])?(?![a-zA-Z0-9])/g, (_, suffix) =>
     suffix === "#" ? "castles kingside, checkmate" : suffix === "+" ? "castles kingside, check" : "castles kingside"
   );
-  text = text.replace(/\b([KQRBN])([a-h]?[1-8]?)(x)?([a-h][1-8])([+#])?\b/g, (_, p, _dis, cap, sq, suffix) => {
+  text = text.replace(/\b([KQRBN])([a-h]?[1-8]?)(x)?([a-h][1-8])([+#])?(?![a-zA-Z0-9])/g, (_, p, _dis, cap, sq, suffix) => {
     const pieceWord = PIECE_WORDS[p.toLowerCase()] || "piece";
     const action = cap ? "captures on" : "to";
     const tail = suffix === "#" ? ", checkmate" : suffix === "+" ? ", check" : "";
     return `${pieceWord} ${action} ${speakSquare(sq)}${tail}`;
   });
+  // Pawn captures, promotions, and checked pawn moves. Bare coordinates stay
+  // coordinates so position descriptions do not introduce a fictional move.
+  text = text.replace(/\b([a-h])x([a-h][1-8])(?:=([QRBN]))?([+#])?(?![a-zA-Z0-9])/g, (_, _file, sq, promoted, suffix) =>
+    `pawn captures on ${speakSquare(sq)}${promoted ? ", promotes to a " + PIECE_WORDS[promoted.toLowerCase()] : ""}${suffix === "#" ? ", checkmate" : suffix === "+" ? ", check" : ""}`
+  );
+  text = text.replace(/\b([a-h][1-8])=([QRBN])([+#])?(?![a-zA-Z0-9])/g, (_, sq, promoted, suffix) =>
+    `pawn moves to ${speakSquare(sq)}, promotes to a ${PIECE_WORDS[promoted.toLowerCase()]}${suffix === "#" ? ", checkmate" : suffix === "+" ? ", check" : ""}`
+  );
+  text = text.replace(/\b([a-h][1-8])([+#])(?![a-zA-Z0-9])/g, (_, sq, suffix) => `${speakSquare(sq)}, ${suffix === "#" ? "checkmate" : "check"}`);
+  text = text.replace(/#+/g, "");
   // Convert bare squares like e4 / f3 when standalone.
   text = text.replace(/\b([a-h][1-8])\b/g, (sq) => speakSquare(sq));
 

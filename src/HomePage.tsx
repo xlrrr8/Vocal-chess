@@ -13,14 +13,13 @@ const HomePage: React.FC = () => {
     <AppShell title="Vocal Chess" hideHeader>
       <section className="v4-home-hero" aria-labelledby="v4-hero-title">
         <div>
-          <span className="v4-hero-eyebrow">Vocal Chess 4.0 · ₹0 Open Stack</span>
+          <span className="v4-hero-eyebrow">Accessible chess · 2D &amp; 3D</span>
           <h1 id="v4-hero-title" className="v4-hero-heading">
             Crafted 3D chess, built for your voice.
           </h1>
           <p className="v4-hero-copy">
-            Play on a sculpted procedural 3D board — or switch instantly to high-contrast 2D.
-            Powered by Stockfish 19.0.2 WASM, natural spoken narration, hands-free voice control,
-            and tool-grounded AI coaching.
+            Play, learn and improve at your own pace. Choose a sculpted 3D board or accessible 2D,
+            make moves with your voice, and get coaching grounded in your games.
           </p>
           <div className="v4-hero-ctas">
             <Link to="/modes" className="ds-btn ds-btn-primary">
@@ -46,22 +45,22 @@ const HomePage: React.FC = () => {
           <Link to="/game/beginner?view=3d" className="v4-bento-card">
             <span className="v4-bento-icon" aria-hidden="true">◈</span>
             <h3>Sculpted 3D &amp; 2D Parity</h3>
-            <p>7 procedural PBR board themes and 7 distinct piece sets with smooth move arcs and instant WebGL → 2D fallback.</p>
+            <p>Seven board finishes and seven piece collections. Switch viewpoints without losing your game.</p>
           </Link>
           <Link to="/settings" className="v4-bento-card">
             <span className="v4-bento-icon" aria-hidden="true">♪</span>
             <h3>Voice &amp; Natural Narration</h3>
-            <p>Offline Vosk, Groq Whisper, or Browser Speech recognition with echo suppression and optional Kokoro-82M neural TTS.</p>
+            <p>Speak moves naturally and listen to clear spoken feedback. An optional neural voice runs on your device.</p>
           </Link>
           <Link to="/assistant" className="v4-bento-card">
             <span className="v4-bento-icon" aria-hidden="true">✦</span>
             <h3>Stockfish 19 + AI Coach</h3>
-            <p>Live MultiPV evaluation gauge, honest centipawn-loss game review, and tool-grounded tactical explanations.</p>
+            <p>Explore candidate moves, review mistakes, and practice tactics with the chess engine and AI coach.</p>
           </Link>
           <Link to="/dashboard" className="v4-bento-card">
             <span className="v4-bento-icon" aria-hidden="true">◫</span>
             <h3>Cloud Accounts &amp; Progress</h3>
-            <p>Supabase Auth with RLS isolation, personalized avatars, real achievements, learning memory, and practice drills.</p>
+            <p>Save games, personalize your profile, and track achievements earned through real practice.</p>
           </Link>
         </div>
       </section>
@@ -86,7 +85,7 @@ const HomePage: React.FC = () => {
 
       <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid var(--ds-border)", color: "var(--ds-text-muted)", fontSize: "0.82rem", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <span>Vocal Chess 4.0 · React 18 · TypeScript · Three.js / R3F · Stockfish 19 WASM · chess.js</span>
-        <span>Zero paid APIs · Procedural CC0-clean original assets</span>
+        <span>Open-source development · Original procedural artwork</span>
       </footer>
     </AppShell>
   );

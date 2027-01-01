@@ -4,6 +4,8 @@
 
 import React, { useMemo, useState } from "react";
 import ChessBoard from "../ChessBoard";
+import { Chess } from "chess.js";
+import type { Move } from "chess.js";
 import { BOARD_THEMES } from "../chess/boardThemes";
 import type { BoardThemeId, PieceStyleId } from "../platform/preferences/preferencesStore";
 import { detectWebGLSupport } from "./webglDetect";
@@ -22,6 +24,20 @@ const Hero3DShowcase: React.FC = () => {
   const webgl = useMemo(() => detectWebGLSupport(), []);
   const [presetIdx, setPresetIdx] = useState(0);
   const [webglFailed, setWebglFailed] = useState(!webgl.supported);
+  const [fen, setFen] = useState(SHOWCASE_FEN);
+  const [lastMove, setLastMove] = useState<Move | null>(null);
+  const [notice, setNotice] = useState("");
+  const game = useMemo(() => new Chess(fen), [fen]);
+  const move = (from: string, to: string) => {
+    try {
+      const next = new Chess(fen);
+      const played = next.move({ from, to, promotion: "q" });
+      setFen(next.fen());
+      setLastMove(played);
+      setNotice(played.san);
+    } catch { setNotice("Choose a legal move."); }
+  };
+  const reset = () => { setFen(SHOWCASE_FEN); setLastMove(null); setNotice(""); };
   const active = PRESETS[presetIdx];
   const themeDef = BOARD_THEMES.find((t) => t.id === active.boardTheme) ?? BOARD_THEMES[0];
 
@@ -37,9 +53,11 @@ const Hero3DShowcase: React.FC = () => {
             }
           >
             <ChessBoard3D
-              fen={SHOWCASE_FEN}
-              onMove={() => {}}
-              lastMoveSquares={{ from: "f1", to: "b5" }}
+              fen={fen}
+              onMove={move}
+              lastMoveSquares={lastMove ? { from: lastMove.from, to: lastMove.to } : { from: "f1", to: "b5" }}
+              motionMove={lastMove}
+              showLegalMoves={true}
               checkedSquare={null}
               animations={true}
               showCoordinates={true}
@@ -48,7 +66,7 @@ const Hero3DShowcase: React.FC = () => {
               pieceStyle={active.pieceStyle}
               orientation="w"
               cameraPreset="broadcast"
-              quality={webgl.isSoftware ? "balanced" : "high"}
+              quality={webgl.isSoftware ? "lite" : "balanced"}
               onWebGLFallback={() => setWebglFailed(true)}
             />
           </React.Suspense>
@@ -65,9 +83,11 @@ const Hero3DShowcase: React.FC = () => {
             }
           >
             <ChessBoard
-              fen={SHOWCASE_FEN}
-              onMove={() => {}}
-              lastMoveSquares={{ from: "f1", to: "b5" }}
+              fen={fen}
+              onMove={move}
+              lastMoveSquares={lastMove ? { from: lastMove.from, to: lastMove.to } : { from: "f1", to: "b5" }}
+              motionMove={lastMove}
+              showLegalMoves={true}
               animatingSquare={null}
               checkedSquare={null}
               animations={false}
@@ -95,6 +115,8 @@ const Hero3DShowcase: React.FC = () => {
             {p.label}
           </button>
         ))}
+        <button type="button" className="v4-chip-btn" onClick={reset}>Reset board</button>
+        <span className="v4-hero-caption" role="status">{game.isGameOver() ? "Game over" : game.turn() === "w" ? "White to move" : "Black to move"}{notice ? " · " + notice : ""}</span>
         <span className="v4-hero-caption">
           {webglFailed ? "Interactive 2D preview" : "Drag to orbit · Scroll to zoom"}
         </span>

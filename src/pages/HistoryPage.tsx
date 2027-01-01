@@ -2,21 +2,21 @@ import React, { useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../platform/auth/AuthContext";
-import { loadAccountData } from "../platform/sync/migrationService";
+import { workspaceStorage } from "../platform/sync/migrationService";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { GAME_MODES } from "../gameModes";
 
 const HistoryPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
   useEffect(() => {
     document.title = "History & Analytics | Vocal Chess";
   }, []);
 
-  const bundle = useMemo(() => loadAccountData(user.id), [user.id]);
-  const profile = bundle?.learningProfile ?? loadLearningProfile();
-  const saved = bundle?.savedGame ?? loadSavedGame();
+  const storage = useMemo(() => workspaceStorage(isAuthenticated ? user.id : null), [isAuthenticated, user.id]);
+  const profile = loadLearningProfile(storage);
+  const saved = loadSavedGame(storage);
 
   const totalErrors =
     profile.commonMistakes.blunder +
@@ -45,11 +45,11 @@ const HistoryPage: React.FC = () => {
             <svg viewBox="0 0 360 150" className="vc-chart-svg" role="img" aria-label="Bar chart of recorded blunders, mistakes, and inaccuracies">
               {errorBars.map((bar, idx) => {
                 const y = 18 + idx * 44;
-                const width = Math.max(6, (bar.value / maxErr) * 200);
+                const width = (bar.value / maxErr) * 200;
                 return (
                   <g key={bar.label}>
                     <text x="0" y={y + 18} fill="var(--ds-text-secondary)" fontSize="13">{bar.label}</text>
-                    <rect x="108" y={y + 2} width="200" height="22" rx="6" fill="var(--ds-border)" />
+                    <rect x="108" y={y + 2} width="200" height="22" rx="6" fill="var(--ds-surface-hover)" />
                     <rect x="108" y={y + 2} width={width} height="22" rx="6" fill={bar.color} />
                     <text x="318" y={y + 18} fill="var(--ds-text)" fontSize="13" fontWeight="700">{bar.value}</text>
                   </g>
@@ -73,7 +73,7 @@ const HistoryPage: React.FC = () => {
                 return (
                   <g key={op}>
                     <text x="0" y={y + 15} fill="var(--ds-text-secondary)" fontSize="13" fontWeight="600">{op}</text>
-                    <rect x="75" y={y} width="220" height="20" rx="6" fill="var(--ds-border)" />
+                    <rect x="75" y={y} width="220" height="20" rx="6" fill="var(--ds-surface-hover)" />
                     <rect x="75" y={y} width={width} height="20" rx="6" fill="var(--ds-accent)" />
                     <text x="308" y={y + 15} fill="var(--ds-text)" fontSize="13">{count}x</text>
                   </g>

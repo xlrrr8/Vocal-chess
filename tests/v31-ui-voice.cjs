@@ -42,7 +42,7 @@ function compileTs(relPath) {
 const prefsStore = require(compileTs("src/platform/preferences/preferencesStore.ts"));
 const boardThemes = require(compileTs("src/chess/boardThemes.ts"));
 const ttsFormat = require(compileTs("src/voice/ttsFormat.ts"));
-compileTs("src/voice/kokoroAdapter.ts");
+const kokoro = require(compileTs("src/voice/kokoroAdapter.ts"));
 const narration = require(compileTs("src/voice/narrationService.ts"));
 
 process.on("exit", () => {
@@ -154,6 +154,9 @@ describe("Vocal Chess 3.1 — Natural English Narration & Voice Selection", () =
     assert.match(cleaned, /knight to F three/i);
     assert.match(cleaned, /castles kingside/i);
     assert.doesNotMatch(cleaned, /502|CONFIG_ERROR|AI-phrased|json|```/);
+    assert.match(ttsFormat.sanitizeForSpeech("Qh4#"), /queen to H four, checkmate/i);
+    assert.match(ttsFormat.sanitizeForSpeech("Qxe5+"), /queen captures on E five, check/i);
+    assert.match(ttsFormat.sanitizeForSpeech("e8=Q#"), /promotes to a queen, checkmate/i);
   });
 
   it("ranks natural/neural English voices according to accent preference", () => {
@@ -177,5 +180,65 @@ describe("Vocal Chess 3.1 — Natural English Narration & Voice Selection", () =
     assert.match(tokens, /\[data-theme="light"\]/);
     assert.match(game, /formatMoveForSpeech/);
     assert.match(game, /pieceStyle=\{prefs\.appearance\.pieceStyle\}/);
+  });
+});
+
+describe("Release candidate — actual narration routing", () => {
+  it("uses the selected neural voice for gameplay, falls back, and suppresses stale playback", async () => {
+    const oldWindow = global.window;
+    const oldUtterance = global.SpeechSynthesisUtterance;
+    const oldOptIn = kokoro.getKokoroOptIn;
+    const oldStatus = kokoro.getKokoroRuntimeStatus;
+    const oldSpeak = kokoro.speakWithKokoro;
+    const oldCancel = kokoro.cancelKokoro;
+    const spoken = [];
+    const events = [];
+    const neural = [];
+    const pending = [];
+    const win = new EventTarget();
+    win.setTimeout = setTimeout;
+    win.clearTimeout = clearTimeout;
+    win.speechSynthesis = { cancel() {}, getVoices: () => [], speak: u => spoken.push(u) };
+    global.window = win;
+    global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    win.addEventListener("vocal-chess-narration", e => events.push(e.detail));
+    kokoro.getKokoroOptIn = () => ({ enabled: true, voiceId: "bf_emma" });
+    kokoro.getKokoroRuntimeStatus = () => ({ status: "ready", backend: "wasm" });
+    kokoro.cancelKokoro = () => {};
+    kokoro.speakWithKokoro = (text, opts) => {
+      neural.push({ text, opts });
+      return new Promise(resolve => pending.push(resolve));
+    };
+    try {
+      assert.equal(narration.announce("Knight to F three.", { category: "move", allowRepeat: true }), true);
+      assert.equal(neural[0].opts.voiceId, "bf_emma");
+      assert.equal(narration.getNarrationPlaybackStatus(), "generating");
+      assert.equal(events.length, 0, "no mic guard until actual playback");
+      neural[0].opts.onPlaybackStart();
+      assert.equal(events.at(-1).phase, "start");
+      assert.equal(narration.getNarrationPlaybackStatus(), "neural");
+      pending[0](true);
+      await Promise.resolve();
+      assert.equal(events.at(-1).phase, "end");
+      assert.equal(spoken.length, 0);
+      narration.announce("Pawn to E four.", { allowRepeat: true });
+      pending[1](false);
+      await Promise.resolve();
+      assert.equal(spoken.length, 1);
+      assert.equal(narration.getNarrationPlaybackStatus(), "fallback");
+      spoken[0].onend();
+      narration.announce("Bishop to C four.", { allowRepeat: true });
+      narration.stopSpeaking();
+      neural[2].opts.onPlaybackStart();
+      pending[2](false);
+      await Promise.resolve();
+      assert.equal(spoken.length, 1, "no browser fallback after explicit stop");
+      assert.equal(narration.getNarrationPlaybackStatus(), "idle");
+    } finally {
+      narration.stopSpeaking();
+      Object.assign(kokoro, { getKokoroOptIn: oldOptIn, getKokoroRuntimeStatus: oldStatus, speakWithKokoro: oldSpeak, cancelKokoro: oldCancel });
+      global.window = oldWindow;
+      global.SpeechSynthesisUtterance = oldUtterance;
+    }
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
@@ -6,6 +6,7 @@ import { useAuth } from "../platform/auth/AuthContext";
 import { createChessOrchestrator } from "../agents/chess/createChessOrchestrator";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
+import { workspaceStorage } from "../platform/sync/migrationService";
 import { loadAccountMemory, summarizeMemoryForAgent } from "../platform/memory/accountMemory";
 
 interface ChatMsg {
@@ -28,6 +29,10 @@ const AssistantPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const system = useRef<ReturnType<typeof createChessOrchestrator> | null>(null);
+  if (!system.current) system.current = createChessOrchestrator(() => null);
+  const logRef = useRef<HTMLDivElement>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
@@ -41,14 +46,20 @@ const AssistantPage: React.FC = () => {
     document.title = "AI Assistant | Vocal Chess";
   }, []);
 
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [messages, busy]);
+
   const ask = async (raw: string) => {
     const text = raw.trim();
-    if (!text) return;
+    if (!text || pending.current) return;
+    pending.current = true;
     setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "user", text }]);
     setInput("");
     setBusy(true);
     try {
-      const saved = loadSavedGame();
+      const storage = workspaceStorage(isAuthenticated ? user.id : null);
+      const saved = loadSavedGame(storage);
       const game = new Chess();
       if (saved?.pgn) {
         try { game.loadPgn(saved.pgn, { strict: false }); } catch {}
@@ -62,9 +73,9 @@ const AssistantPage: React.FC = () => {
         difficulty: saved?.settings.difficulty ?? ("easy" as const),
         hintsEnabled: true,
         paused: false,
-        learningProfile: loadLearningProfile(),
+        learningProfile: loadLearningProfile(storage),
       };
-      const sys = createChessOrchestrator(() => null);
+      const sys = system.current!;
       const res = await sys.orchestrator.handle({ input: text, state: snap, getCurrentState: () => snap });
       const mem = isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 2) : [];
       const memNote = mem.length && /practice|mistake/i.test(text) ? ` (Account memory: ${mem[0]})` : "";
@@ -77,7 +88,10 @@ const AssistantPage: React.FC = () => {
           badge: `${res.agentId} · Deterministic`,
         },
       ]);
+    } catch {
+      setMessages((prev) => [...prev, { id: `error_${Date.now()}`, role: "assistant", text: "I couldn't analyze that question. Please try again or open a game for a position-specific hint." }]);
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };
@@ -90,13 +104,13 @@ const AssistantPage: React.FC = () => {
       <div className="assistant-workspace card pgn-card">
         <div className="assistant-suggestions" role="group" aria-label="Suggested prompts">
           {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" className="ghost-btn" onClick={() => void ask(s)}>
+            <button key={s} type="button" className="ghost-btn" disabled={busy} onClick={() => void ask(s)}>
               {s}
             </button>
           ))}
         </div>
 
-        <div className="assistant-chat-log" role="log" aria-live="polite" aria-label="AI Assistant conversation">
+        <div ref={logRef} className="assistant-chat-log" role="log" aria-live="polite" aria-label="AI Assistant conversation">
           {messages.map((m) => (
             <div key={m.id} className={`assistant-bubble assistant-${m.role}`}>
               <p>{m.text}</p>
@@ -126,8 +140,8 @@ const AssistantPage: React.FC = () => {
         </form>
 
         <p className="analysis-note" style={{ marginTop: 10 }}>
-          Voice input is always available in the top bar (or press <strong>Ctrl+M</strong>). For live Stockfish board evaluations and move hints, open{" "}
-          <Link to="/game/beginner" style={{ color: "var(--ds-accent-text)" }}>Beginner Mode</Link>.
+          For voice-guided coaching, live Stockfish evaluations and move hints, open{" "}
+          <Link to="/game/beginner" className="vc-inline-link">Beginner Mode</Link>.
         </p>
       </div>
     </AppShell>

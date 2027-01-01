@@ -115,8 +115,8 @@ export function getBoardMaterials(themeId: BoardThemeId, clearcoat: boolean): Bo
       const dk = getPbrTextures("wood", "#8d5b34", "#663e21", 5);
       const fr = getPbrTextures("wood", "#432818", "#27160c", 12);
       bundle = {
-        lightSquare: new THREE.MeshPhysicalMaterial({ map: lt.map, bumpMap: lt.bumpMap, bumpScale: 0.018, roughnessMap: lt.roughnessMap, roughness: 0.42, clearcoat: cc * 0.65, clearcoatRoughness: 0.22 }),
-        darkSquare: new THREE.MeshPhysicalMaterial({ map: dk.map, bumpMap: dk.bumpMap, bumpScale: 0.022, roughnessMap: dk.roughnessMap, roughness: 0.40, clearcoat: cc * 0.72, clearcoatRoughness: 0.2 }),
+        lightSquare: new THREE.MeshPhysicalMaterial({ map: lt.map, bumpMap: lt.bumpMap, bumpScale: 0.006, roughnessMap: lt.roughnessMap, roughness: 0.42, clearcoat: cc * 0.65, clearcoatRoughness: 0.22 }),
+        darkSquare: new THREE.MeshPhysicalMaterial({ map: dk.map, bumpMap: dk.bumpMap, bumpScale: 0.008, roughnessMap: dk.roughnessMap, roughness: 0.40, clearcoat: cc * 0.72, clearcoatRoughness: 0.2 }),
         frame: new THREE.MeshPhysicalMaterial({ map: fr.map, bumpMap: fr.bumpMap, bumpScale: 0.024, roughness: 0.36, clearcoat: cc * 0.8, clearcoatRoughness: 0.18 }),
         trim: new THREE.MeshStandardMaterial({ color: "#c9963e", metalness: 0.86, roughness: 0.26 }),
         coordColor: "#e8cb92",
@@ -168,7 +168,7 @@ export function getPieceMaterials(
     case "royal": {
       bundle = {
         body: new THREE.MeshPhysicalMaterial({
-          color: isW ? "#f8f3e6" : "#251b32",
+          color: isW ? "#f8f3e6" : "#43364c",
           roughness: 0.22, metalness: isW ? 0.05 : 0.18,
           clearcoat: clearcoat ? 0.9 : 0, clearcoatRoughness: 0.12,
         }),
@@ -250,14 +250,14 @@ export function getPieceMaterials(
     default: {
       bundle = {
         body: new THREE.MeshPhysicalMaterial({
-          color: isW ? "#f5ecd8" : "#2b231d",
+          color: isW ? "#f5ecd8" : "#473a2f",
           roughness: isW ? 0.28 : 0.26,
           metalness: isW ? 0.02 : 0.08,
           clearcoat: clearcoat ? 0.72 : 0,
           clearcoatRoughness: 0.18,
         }),
         accent: new THREE.MeshStandardMaterial({
-          color: isW ? "#efe2c6" : "#3d3128",
+          color: isW ? "#efe2c6" : "#665541",
           roughness: 0.34, metalness: 0.06,
         }),
         felt,

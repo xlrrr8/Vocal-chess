@@ -226,7 +226,7 @@ describe("Phase 3 & 4 — Account Isolation, PWA Assets & UI Wiring", () => {
     assert.equal(syncEngine.loadSyncQueue(storage).length, 0);
   });
 
-  it("PWA raster PNG icons exist with valid signatures, manifest references them, and SW bumped to v3-static-2", () => {
+  it("PWA raster PNG icons exist with valid signatures, manifest references them, and SW precaches release build entry assets", () => {
     for (const file of ["icon-192.png", "icon-512.png", "apple-touch-icon.png"]) {
       const buf = fs.readFileSync(path.join(REPO_ROOT, "public", file));
       assert.ok(buf.length > 5000, `${file} should be a non-trivial PNG`);
@@ -238,7 +238,7 @@ describe("Phase 3 & 4 — Account Isolation, PWA Assets & UI Wiring", () => {
     assert.ok(srcs.includes("/icon-512.png"));
 
     const sw = fs.readFileSync(path.join(REPO_ROOT, "public/sw.js"), "utf8");
-    assert.match(sw, /const CACHE_NAME = "vocal-chess-v3-static-2"/);
+    assert.match(sw, /const CACHE_NAME = "vocal-chess-v4-static-3"/);
     assert.match(sw, /\/icon-192\.png/);
     assert.match(sw, /p\.startsWith\("\/api\/"\)/);
     assert.match(sw, /p\.startsWith\("\/auth\/"\)/);

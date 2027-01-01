@@ -1,4 +1,4 @@
-// Centralized, reusable Voice Narration Service (zero-cost Browser SpeechSynthesis).
+// Centralized browser and opt-in neural narration service.
 // Domain-agnostic: reusable verbatim in the AI Learning & Career Ecosystem.
 // Features:
 //   - Ranks natural/enhanced English voices with graceful accent fallback (en-IN, en-US, en-GB)
@@ -10,7 +10,7 @@
 import type { VoiceNarrationPrefs, NarrationAccent } from "../platform/preferences/preferencesStore";
 import { createDefaultPreferences } from "../platform/preferences/preferencesStore";
 import { sanitizeForSpeech } from "./ttsFormat";
-import { cancelKokoro, getKokoroOptIn, isKokoroReady, speakWithKokoro } from "./kokoroAdapter";
+import { cancelKokoro, getKokoroOptIn, getKokoroRuntimeStatus, speakWithKokoro } from "./kokoroAdapter";
 
 export type NarrationPriority = "low" | "normal" | "critical";
 export type NarrationCategory =
@@ -44,6 +44,23 @@ let activePriority: NarrationPriority = "low";
 let isCurrentlySpeaking = false;
 let lastSpokenText = "";
 let lastSpokenAt = 0;
+let guardTimer: number | undefined;
+export type NarrationPlaybackStatus = "idle" | "generating" | "neural" | "browser" | "fallback" | "unavailable";
+let playbackStatus: NarrationPlaybackStatus = "idle";
+export function getNarrationPlaybackStatus(): NarrationPlaybackStatus { return playbackStatus; }
+function setPlaybackStatus(status: NarrationPlaybackStatus) {
+  playbackStatus = status;
+  window.dispatchEvent(new Event("vocal-chess-narration-status"));
+}
+function clearGuard() {
+  if (guardTimer !== undefined) window.clearTimeout(guardTimer);
+  guardTimer = undefined;
+}
+function emitNarration(phase: "start" | "end", id: number, maxDurationMs?: number) {
+  window.dispatchEvent(new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
+    detail: { phase, id, maxDurationMs },
+  }));
+}
 let currentPrefs: VoiceNarrationPrefs = createDefaultPreferences().narration;
 
 const NATURAL_VOICE_KEYWORDS = [
@@ -145,23 +162,16 @@ function isCategoryEnabled(category: NarrationCategory, prefs: VoiceNarrationPre
 }
 
 export function stopSpeaking(): void {
-  cancelKokoro();
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // Ignore browser-specific cancel errors.
-    }
-  }
+  if (typeof window === "undefined") return;
+  const wasActive = isCurrentlySpeaking;
+  const id = ++activeNarrationId;
+  clearGuard();
   isCurrentlySpeaking = false;
   activePriority = "low";
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
-        detail: { phase: "end", id: activeNarrationId },
-      })
-    );
-  }
+  cancelKokoro();
+  try { window.speechSynthesis?.cancel(); } catch {}
+  setPlaybackStatus("idle");
+  if (wasActive) emitNarration("end", id);
 }
 
 export interface AnnounceOptions {
@@ -179,9 +189,7 @@ const PRIORITY_RANK: Record<NarrationPriority, number> = {
 };
 
 export function announce(rawText: string, options: AnnounceOptions = {}): boolean {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    return false;
-  }
+  if (typeof window === "undefined") return false;
 
   const prefs = options.prefsOverride ?? currentPrefs;
   const category = options.category ?? "general";
@@ -203,96 +211,78 @@ export function announce(rawText: string, options: AnnounceOptions = {}): boolea
     return false;
   }
 
-  const maxDurationMs = Math.max(
-    4000,
-    Math.min(MAX_TTS_GUARD_MS, text.length * 115)
-  );
+  const neural = getKokoroOptIn();
+  const neuralReady = neural.enabled && getKokoroRuntimeStatus().status === "ready" && text.length <= 320;
+  const browserReady = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  if (!neuralReady && !browserReady) { setPlaybackStatus("unavailable"); return false; }
 
-  try {
-    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-      window.speechSynthesis.cancel();
-    }
-  } catch {
-    // Ignore cancel errors.
-  }
-
-  const speechId = ++activeNarrationId;
+  stopSpeaking();
+  const speechId = activeNarrationId;
   activePriority = priority;
   isCurrentlySpeaking = true;
   if (category !== "preview") {
     lastSpokenText = text;
     lastSpokenAt = now;
   }
-
-  window.dispatchEvent(
-    new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
-      detail: { phase: "start", id: speechId, maxDurationMs },
-    })
-  );
-
-  const speakWithBrowserFallback = (targetSpeechId: number) => {
-    if (targetSpeechId !== activeNarrationId || typeof window === "undefined" || !("speechSynthesis" in window)) {
-      notifyEnd();
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices() || [];
-    const chosen = selectPreferredVoice(voices, prefs);
-    if (chosen) {
-      utterance.voice = chosen;
-      utterance.lang = chosen.lang;
-    } else {
-      utterance.lang = prefs.accent === "auto" ? "en-IN" : prefs.accent;
-    }
-    utterance.rate = prefs.rate;
-    utterance.pitch = prefs.pitch;
-    utterance.volume = prefs.volume;
-    utterance.onend = notifyEnd;
-    utterance.onerror = notifyEnd;
-    window.speechSynthesis.speak(utterance);
+  const current = () => speechId === activeNarrationId && isCurrentlySpeaking;
+  const finish = () => {
+    if (!current()) return;
+    clearGuard();
+    isCurrentlySpeaking = false;
+    activePriority = "low";
+    setPlaybackStatus("idle");
+    emitNarration("end", speechId);
+  };
+  const startBrowser = (fallback: boolean) => {
+    if (!current()) return;
+    clearGuard();
+    if (!browserReady) { finish(); setPlaybackStatus("unavailable"); return; }
+    try {
+      const utterance = new SpeechSynthesisUtterance(text);
+      const chosen = selectPreferredVoice(window.speechSynthesis.getVoices() || [], prefs);
+      if (chosen) { utterance.voice = chosen; utterance.lang = chosen.lang; }
+      else utterance.lang = prefs.accent === "auto" ? "en-IN" : prefs.accent;
+      utterance.rate = prefs.rate;
+      utterance.pitch = prefs.pitch;
+      utterance.volume = prefs.volume;
+      utterance.onend = finish;
+      utterance.onerror = () => { if (current()) { finish(); setPlaybackStatus("unavailable"); } };
+      setPlaybackStatus(fallback ? "fallback" : "browser");
+      emitNarration("start", speechId, MAX_TTS_GUARD_MS);
+      guardTimer = window.setTimeout(() => {
+        if (!current()) return;
+        stopSpeaking();
+      }, MAX_TTS_GUARD_MS);
+      window.speechSynthesis.speak(utterance);
+    } catch { finish(); setPlaybackStatus("unavailable"); }
   };
 
-  let ended = false;
-  let guardTimer: number | undefined;
-
-  const notifyEnd = () => {
-    if (ended) return;
-    ended = true;
-    if (speechId === activeNarrationId) {
-      isCurrentlySpeaking = false;
-      activePriority = "low";
-    }
-    if (guardTimer !== undefined) window.clearTimeout(guardTimer);
-    window.dispatchEvent(
-      new CustomEvent<NarrationEventDetail>("vocal-chess-narration", {
-        detail: { phase: "end", id: speechId },
-      })
-    );
-  };
-
-  guardTimer = window.setTimeout(notifyEnd, maxDurationMs);
-
-  // Route real move/capture/check/checkmate/coaching narration through Kokoro-82M when enabled & ready,
-  // preserving full echo-guard start/end events and seamless Browser SpeechSynthesis fallback.
-  const kokoroCfg = getKokoroOptIn();
-  if (kokoroCfg.enabled && isKokoroReady()) {
-    cancelKokoro();
-    void speakWithKokoro(text, {
-      voiceId: kokoroCfg.voiceId,
-      speed: prefs.rate,
-      volume: prefs.volume,
-    }).then((played) => {
-      if (speechId !== activeNarrationId || ended) return;
-      if (played) {
-        notifyEnd();
-      } else {
-        speakWithBrowserFallback(speechId);
-      }
-    });
+  if (!neuralReady) {
+    startBrowser(neural.enabled);
     return true;
   }
-
-  speakWithBrowserFallback(speechId);
+  let switched = false;
+  const fallback = () => {
+    if (!current() || switched) return;
+    switched = true;
+    cancelKokoro();
+    startBrowser(true);
+  };
+  setPlaybackStatus("generating");
+  guardTimer = window.setTimeout(fallback, 10000);
+  void speakWithKokoro(text, {
+    voiceId: neural.voiceId, speed: prefs.rate, volume: prefs.volume,
+    onPlaybackStart: () => {
+      if (!current() || switched) return;
+      clearGuard();
+      setPlaybackStatus("neural");
+      emitNarration("start", speechId, MAX_TTS_GUARD_MS);
+      guardTimer = window.setTimeout(() => { if (current()) stopSpeaking(); }, MAX_TTS_GUARD_MS);
+    },
+  }).then(ok => {
+    if (!current() || switched) return;
+    if (ok) finish(); else fallback();
+  }).catch(fallback);
   return true;
 }
 
