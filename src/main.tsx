@@ -5,6 +5,7 @@ import "./design-system/tokens.css";
 import "./styles.css";
 import "./design-system/v31-overrides.css";
 import "./design-system/v32-workspace.css";
+import "./design-system/v4-3d.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

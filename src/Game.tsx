@@ -26,7 +26,11 @@ import type { PracticeExercise } from "./learning/practiceGenerator";
 import { speak, repeatLastAnnouncement, stopSpeaking } from "./speech";
 import { formatMoveForSpeech } from "./voice/ttsFormat";
 import { usePreferences } from "./platform/preferences/PreferencesContext";
-import { ChessPieceSvg } from "./chess/pieceStyles";
+import { ChessPieceSvg, PIECE_STYLES } from "./chess/pieceStyles";
+import { BOARD_THEMES } from "./chess/boardThemes";
+import { CAMERA_PRESETS } from "./chess3d/cameraPresets";
+import type { BoardThemeId, CameraPresetPref, GraphicsQualityPref, PieceStyleId } from "./platform/preferences/preferencesStore";
+const ChessBoard3D = React.lazy(() => import("./chess3d/ChessBoard3D"));
 import { CONTROL_HELP, confirmation, parseControl } from "./handsFreeCommands";
 import type { Control } from "./handsFreeCommands";
 import type { SpeechAlternative } from "./speech";
@@ -179,6 +183,26 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
   const { prefs, effectiveTheme, updateAppearance } = usePreferences();
   const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
+  const [quickCustomizeOpen, setQuickCustomizeOpen] = useState(false);
+  const [webglFallbackMsg, setWebglFallbackMsg] = useState("");
+  const [viewModeOverride, setViewModeOverride] = useState<"2d" | "3d" | null>(() => {
+    try {
+      const hash = window.location.hash || "";
+      if (hash.includes("view=3d")) return "3d";
+      if (hash.includes("view=2d")) return "2d";
+    } catch {}
+    return null;
+  });
+  const activeViewMode: "2d" | "3d" = viewModeOverride ?? prefs.appearance.boardViewMode;
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const effectiveAnimations = prefs.appearance.animations && !reducedMotion;
+  const setViewMode = (next: "2d" | "3d") => {
+    setWebglFallbackMsg("");
+    setViewModeOverride(next);
+    updateAppearance({ boardViewMode: next });
+  };
   const [developerMode, setDeveloperMode] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("vocal-chess.developer-mode") === "true";
@@ -1562,7 +1586,32 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             >
               Anim: {prefs.appearance.animations ? "On" : "Off"}
             </button>
-            <Link to="/settings" className="ds-btn ds-btn-ghost ds-btn-sm">Customize</Link>
+            <div className="vc-view-segmented" role="group" aria-label="Board view mode">
+              <button
+                type="button"
+                className="vc-view-seg-btn"
+                aria-pressed={activeViewMode === "2d"}
+                onClick={() => setViewMode("2d")}
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                className="vc-view-seg-btn"
+                aria-pressed={activeViewMode === "3d"}
+                onClick={() => setViewMode("3d")}
+              >
+                3D
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              aria-expanded={quickCustomizeOpen}
+              onClick={() => setQuickCustomizeOpen((v) => !v)}
+            >
+              Customize
+            </button>
             <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={toggleFullscreen}>
               Fullscreen
             </button>
@@ -1585,7 +1634,74 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             {engineError && (
               <p className="ds-toast ds-toast-warning" role="status">{engineError}</p>
             )}
-            <div className={`card board-event-card vc-board-stage v32-stage-inner ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
+            {webglFallbackMsg && (
+              <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
+            )}
+            {quickCustomizeOpen && (
+              <div className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization">
+                <label>
+                  <span>Board theme</span>
+                  <select
+                    value={prefs.appearance.boardTheme}
+                    onChange={(e) => updateAppearance({ boardTheme: e.target.value as BoardThemeId })}
+                  >
+                    {BOARD_THEMES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Piece style</span>
+                  <select
+                    value={prefs.appearance.pieceStyle}
+                    onChange={(e) => updateAppearance({ pieceStyle: e.target.value as PieceStyleId })}
+                  >
+                    {PIECE_STYLES.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>3D Camera</span>
+                  <select
+                    value={prefs.appearance.cameraPreset}
+                    onChange={(e) => updateAppearance({ cameraPreset: e.target.value as CameraPresetPref })}
+                  >
+                    {CAMERA_PRESETS.map((c) => (
+                      <option key={c.id} value={c.id}>{c.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>3D Quality</span>
+                  <select
+                    value={prefs.appearance.graphicsQuality}
+                    onChange={(e) => updateAppearance({ graphicsQuality: e.target.value as GraphicsQualityPref })}
+                  >
+                    <option value="auto">Auto (Adaptive)</option>
+                    <option value="high">High (Shadows + Reflections)</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="lite">Lite (Fast / Low GPU)</option>
+                  </select>
+                </label>
+              </div>
+            )}
+            {activeViewMode === "3d" && (
+              <div className="vc-3d-toolbar" role="toolbar" aria-label="3D camera views">
+                {CAMERA_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ds-btn ds-btn-sm ${prefs.appearance.cameraPreset === p.id ? "ds-btn-primary" : "ds-btn-ghost"}`}
+                    onClick={() => updateAppearance({ cameraPreset: p.id })}
+                    aria-pressed={prefs.appearance.cameraPreset === p.id}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className={`card board-event-card vc-board-stage v32-stage-inner ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`} data-view-mode={activeViewMode}>
               {game.isCheck() && !isGameOver && (
                 <div className="check-banner" key={fen} role="status">
                   <span aria-hidden="true" className="check-banner-icon">♔</span>
@@ -1625,21 +1741,53 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                   </div>
                   <span className="v32-eval-readout">{evalLabel}</span>
                 </div>
-                <ChessBoard
-                  fen={fen}
-                  onMove={handleSquareClick}
-                  lastMoveSquares={lastMoveSquares}
-                  animatingSquare={animatingSquare}
-                  motionMove={motionMove}
-                  checkedSquare={checkedSquare}
-                  animations={prefs.appearance.animations}
-                  showCoordinates={prefs.appearance.showCoordinates}
-                  showLastMove={prefs.appearance.lastMoveHighlight}
-                  pieceStyle={prefs.appearance.pieceStyle}
-                  orientation={playerColor}
-                  showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
-                  hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
-                />
+                {activeViewMode === "3d" ? (
+                  <React.Suspense
+                    fallback={
+                      <div className="vc-3d-loading" role="status">
+                        Loading interactive 3D chessboard...
+                      </div>
+                    }
+                  >
+                    <ChessBoard3D
+                      fen={fen}
+                      onMove={handleSquareClick}
+                      lastMoveSquares={lastMoveSquares}
+                      checkedSquare={checkedSquare}
+                      motionMove={motionMove}
+                      animations={effectiveAnimations}
+                      showCoordinates={prefs.appearance.showCoordinates}
+                      showLastMove={prefs.appearance.lastMoveHighlight}
+                      showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
+                      hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
+                      boardTheme={prefs.appearance.boardTheme}
+                      pieceStyle={prefs.appearance.pieceStyle}
+                      orientation={playerColor}
+                      cameraPreset={prefs.appearance.cameraPreset}
+                      quality={prefs.appearance.graphicsQuality}
+                      onWebGLFallback={(reason) => {
+                        setWebglFallbackMsg(`3D unavailable (${reason}) — switched to accessible 2D board.`);
+                        setViewMode("2d");
+                      }}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <ChessBoard
+                    fen={fen}
+                    onMove={handleSquareClick}
+                    lastMoveSquares={lastMoveSquares}
+                    animatingSquare={animatingSquare}
+                    motionMove={motionMove}
+                    checkedSquare={checkedSquare}
+                    animations={effectiveAnimations}
+                    showCoordinates={prefs.appearance.showCoordinates}
+                    showLastMove={prefs.appearance.lastMoveHighlight}
+                    pieceStyle={prefs.appearance.pieceStyle}
+                    orientation={playerColor}
+                    showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
+                    hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
+                  />
+                )}
               </div>
 
               {/* Player Strip */}

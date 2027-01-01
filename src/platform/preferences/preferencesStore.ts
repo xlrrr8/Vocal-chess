@@ -22,6 +22,9 @@ export type PieceStyleId =
   | "accessible";
 
 export type BoardSize = "compact" | "standard" | "large";
+export type BoardViewMode = "2d" | "3d";
+export type CameraPresetPref = "classic" | "top-down" | "low-angle" | "broadcast";
+export type GraphicsQualityPref = "auto" | "high" | "balanced" | "lite";
 
 export type NarrationAccent = "auto" | "en-IN" | "en-US" | "en-GB";
 export type NarrationVerbosity = "brief" | "conversational" | "detailed";
@@ -56,6 +59,9 @@ export interface AppearancePrefs {
   lastMoveHighlight: boolean;
   animations: boolean;
   soundEffects: boolean;
+  boardViewMode: BoardViewMode;
+  cameraPreset: CameraPresetPref;
+  graphicsQuality: GraphicsQualityPref;
 }
 
 export interface UserPreferences {
@@ -75,6 +81,9 @@ const VALID_PIECE_STYLES = new Set<PieceStyleId>([
   "classic-staunton", "minimalist", "wooden", "royal", "medieval", "modern", "accessible",
 ]);
 const VALID_BOARD_SIZES = new Set<BoardSize>(["compact", "standard", "large"]);
+const VALID_VIEW_MODES = new Set<BoardViewMode>(["2d", "3d"]);
+const VALID_CAMERA_PRESETS = new Set<CameraPresetPref>(["classic", "top-down", "low-angle", "broadcast"]);
+const VALID_QUALITY = new Set<GraphicsQualityPref>(["auto", "high", "balanced", "lite"]);
 const VALID_ACCENTS = new Set<NarrationAccent>(["auto", "en-IN", "en-US", "en-GB"]);
 const VALID_VERBOSITY = new Set<NarrationVerbosity>(["brief", "conversational", "detailed"]);
 
@@ -91,6 +100,9 @@ export function createDefaultPreferences(): UserPreferences {
       lastMoveHighlight: true,
       animations: true,
       soundEffects: true,
+      boardViewMode: "2d",
+      cameraPreset: "classic",
+      graphicsQuality: "auto",
     },
     narration: {
       enabled: true,
@@ -138,6 +150,9 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
       lastMoveHighlight: a.lastMoveHighlight !== false,
       animations: a.animations !== false,
       soundEffects: a.soundEffects !== false,
+      boardViewMode: VALID_VIEW_MODES.has(a.boardViewMode as BoardViewMode) ? (a.boardViewMode as BoardViewMode) : base.appearance.boardViewMode,
+      cameraPreset: VALID_CAMERA_PRESETS.has(a.cameraPreset as CameraPresetPref) ? (a.cameraPreset as CameraPresetPref) : base.appearance.cameraPreset,
+      graphicsQuality: VALID_QUALITY.has(a.graphicsQuality as GraphicsQualityPref) ? (a.graphicsQuality as GraphicsQualityPref) : base.appearance.graphicsQuality,
     },
     narration: {
       enabled: n.enabled !== false,

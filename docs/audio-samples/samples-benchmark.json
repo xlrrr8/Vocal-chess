@@ -1,0 +1,34 @@
+﻿[
+    {
+        "file":  "01-opening-nf3.wav",
+        "voice":  "Microsoft David Desktop",
+        "culture":  "en-US",
+        "synthLatencyMs":  189,
+        "sizeKb":  202.8,
+        "text":  "White moves knight to F three, developing smoothly toward the center."
+    },
+    {
+        "file":  "02-capture-check.wav",
+        "voice":  "Microsoft David Desktop",
+        "culture":  "en-US",
+        "synthLatencyMs":  30,
+        "sizeKb":  195.1,
+        "text":  "The queen captures on E five. Your king is in check."
+    },
+    {
+        "file":  "03-castling.wav",
+        "voice":  "Microsoft David Desktop",
+        "culture":  "en-US",
+        "synthLatencyMs":  37,
+        "sizeKb":  216,
+        "text":  "You have castled kingside, tucking your king safely behind the pawns."
+    },
+    {
+        "file":  "04-checkmate.wav",
+        "voice":  "Microsoft David Desktop",
+        "culture":  "en-US",
+        "synthLatencyMs":  35,
+        "sizeKb":  227.4,
+        "text":  "Queen to H four. Checkmate. Black wins the game."
+    }
+]

@@ -237,3 +237,16 @@ packages/ (future extraction)
   - Visual polish fixes applied after screenshot review: snapped eval bar flush to board frame, removed ghost outer border, hid legacy purple pawn header icon, fixed wrapped ribbon height at 150% zoom (`minmax(48px, auto)`), balanced above-the-fold board heights (`580px` desktop, `450px` laptop), harmonized legacy dock colors (navy box/blue checkboxes/cyan accents).
 - **Constraints & Safety:** ₹0 expenditure, `main` (`v3.0.0` @ `1c94656`) and Production (`https://vocal-chess.pages.dev`) untouched (`0` prod secrets, `PUBLIC_AI_ENABLED="false"`). Remaining pages will be redesigned only after owner approval of Phase 2.
 
+---
+
+### Vocal Chess 4.0 — Phase 1: Interactive 3D Chess Prototype & Media Verification *(Complete — Awaiting Independent Review)*
+- **Branch:** `vocal-chess-v4-3d` (branched cleanly from `vocal-chess-v32-premium` @ `5082b69`).
+- **3D Engine (`src/chess3d/`):** Lazy-loaded Three.js `0.170.0` + React Three Fiber `8.17.10` + Drei `9.117.3` (React 18 compatible, MIT). Uses `frameloop="demand"`, shared cached procedural geometries, procedural PBR CanvasTextures (`wood`, `marble`, `slate`, `felt`, `metal`, `matte`), procedural `<Lightformer>` studio reflections (0 kB external HDRI/GLB downloads), parabolic jump & castling animations, capture shrink ghosts, adaptive quality tiers (`auto` / `high` / `balanced` / `lite`), portrait mobile camera scaling, reduced-motion support, and WebGL context-loss / ErrorBoundary fallback to 2D.
+- **7 Themes & 7 Distinct 3D Piece Sets:** All 7 board themes and 7 sculpted 3D piece styles (`classic-staunton`, `minimalist`, `wooden`, `royal` gold-trimmed, `medieval` octagonal, `modern` frosted-glass/titanium, `accessible` yellow/cyan collars) selectable live from the in-game Quick Customize drawer + persisted in `PreferencesContext`.
+- **Single Source of Truth:** Uses existing `chess.js`, Stockfish WASM, legal validation, captures, castling, promotion, and all 4 game modes seamlessly across 2D ↔ 3D toggle (`?view=3d` supported).
+- **Bundle Split:** Initial main chunk grew only `+2.07 kB` gzipped (`172.70 kB`); `ChessBoard3D-*.js` (`256.79 kB` gzipped) lazy-loads only when 3D mode is activated.
+- **Audio Samples & Honest Neural TTS Evaluation:** Generated 4 real audible English `.wav` samples via Windows SAPI (`docs/audio-samples/`, `30–189 ms` synth latency, `195–227 kB` each) and documented Piper (MIT) & Kokoro-82M (Apache 2.0) trade-offs in `docs/V4_3D_AND_VOICE_REPORT.md`.
+- **Media & Legal:** 9 real WebGL screenshots (`docs/screenshots/v4-3d/`), real gameplay video (`docs/videos/v4-3d-gameplay.webm`), and full provenance/licenses in `THIRD_PARTY_NOTICES.md`.
+- **Pending Future Milestones (Post-Review):** Unify remaining pages (`Home`, `Modes`, `Dashboard`, `Assistant`, `History`, `Settings`, `Admin`, `Auth`) & remove duplicate `VoiceController` top-bar chrome; integrate opt-in client-side Kokoro-82M neural TTS download toggle; extend Supabase user profile avatars/achievements.
+
+

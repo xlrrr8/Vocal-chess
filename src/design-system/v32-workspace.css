@@ -392,6 +392,11 @@
 .moves-card .moves-row {
   font-family: var(--ds-font-mono);
   font-variant-numeric: tabular-nums;
+  color: var(--ds-text) !important;
+}
+.moves-card .move-san,
+.moves-card .move-number {
+  color: var(--ds-text) !important;
 }
 
 /* Harmonize legacy cards inside the Atelier + Sanctuary dock */

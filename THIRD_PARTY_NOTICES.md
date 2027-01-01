@@ -45,6 +45,32 @@ Chess application itself.
 
 ---
 
+## 3D Graphics & Rendering Stack (Vocal Chess 4.0 Prototype)
+
+Installed pinned React 18-compatible packages (all permissive open-source licenses; zero paid SDKs or proprietary assets):
+
+- **`three@0.170.0`** — MIT License (https://github.com/mrdoob/three.js)
+- **`@react-three/fiber@8.17.10`** — MIT License (https://github.com/pmndrs/react-three-fiber)
+- **`@react-three/drei@9.117.3`** — MIT License (https://github.com/pmndrs/drei)
+- **`@types/three@0.170.0`** (devOnly) — MIT License (https://github.com/DefinitelyTyped/DefinitelyTyped)
+
+### 3D Models, PBR Textures & Lighting Provenance
+
+- **3D Piece Geometries (`src/chess3d/pieceGeometries.ts`):** **100% original procedural geometries** created for Vocal Chess 4.0 using Three.js `LatheGeometry`, `ExtrudeGeometry`, and composite primitives across all 7 distinct styles (`classic-staunton`, `minimalist`, `wooden`, `royal`, `medieval`, `modern`, `accessible`). Zero external `.glb`/`.obj` downloads or copied proprietary models.
+- **PBR Board & Piece Textures (`src/chess3d/textures3d.ts`):** **100% original procedural CanvasTextures** (albedo, bump, roughness maps for wood grain, veined marble, slate, felt, brushed metal, and matte finishes). Works offline instantaneously with zero network fetch or redistribution restrictions.
+- **Studio Environment Lighting:** Procedural Three.js / Drei `<Lightformer>` softbox panels (`resolution={128} frames={1}`). Zero external `.hdr` files bundled.
+- **Poly Haven Evaluation (Reference Only):** Verified that Poly Haven textures/HDRIs are released under **CC0** (commercial use & redistribution allowed without attribution, provided authorship is not misrepresented and raw files are not relicensed). No Poly Haven files are bundled in this prototype so the app remains lightweight and offline-first.
+
+---
+
+## Voice & Neural TTS Evaluations (Reference Only)
+
+- **Browser `SpeechSynthesis` / Windows SAPI Baseline:** Used directly from the user's operating system/browser (zero download, ₹0). Local sample generation used `Microsoft David Desktop` (en-US).
+- **Piper Neural TTS (`rhasspy/piper`):** MIT License runtime; optional opt-in endpoint adapter in `src/voice/piperAdapter.ts` (`VITE_PIPER_TTS_URL`). No ~63 MB voice model binary is bundled in Git.
+- **Kokoro-82M (`kokoro-js` / `onnx-community/Kokoro-82M-v1.0-ONNX`):** Apache License 2.0 (~80 MB quantized ONNX for browser WebGPU/WASM). Evaluated as recommended future opt-in client-side neural TTS upgrade; not auto-downloaded or bundled in this prototype.
+
+---
+
 ## Core Frontend & Backend Libraries
 
 All remaining npm dependencies (`react`, `react-dom`, `react-router-dom`,
