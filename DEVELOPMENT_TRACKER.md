@@ -216,3 +216,24 @@ packages/ (future extraction)
 | `BeginnerPanel` + `agent-core` | Adaptive tutor panel, resume review, and Socratic interview drills |
 | `build_micro_drill` (mistake-pattern tracking) | Personalized skill-gap practice plans from user session history |
 | `api/server.cjs` proxy pattern | Secure multi-provider AI proxy with per-IP limits & error isolation |
+
+---
+
+### Vocal Chess 3.2 — Phase 2: Hybrid Gameplay Workspace *(Complete — Awaiting Owner Visual Review)*
+- **Branch:** `vocal-chess-v32-premium` (isolated from `main` / Production V3.0).
+- **Approved Hybrid Direction Implemented (Gameplay Workspace First):**
+  - **Atelier:** warm walnut/ivory/espresso & burnished brass palette (`#171310` / `#c48e39` dark; `#f5efe6` / `#9a691e` light), `Georgia` display serif, slim `56px` left icon rail, default board theme `royal-wood`.
+  - **Instrument:** single `48px` top ribbon (legacy purple header pawn removed), vertical live Stockfish evaluation gauge bar (`src/engine/evalGauge.ts`, logistic win-chance scaling, flips cleanly when playing Black) sitting 12px flush beside the walnut-framed square board, `tabular-nums` move ledger, and live **MultiPV candidate lines** (depth 9 Stockfish / 2 Minimax, click-to-highlight).
+  - **Sanctuary:** calm voice & narration dock (`Repeat Last`, `Stop Speech`, `Voice Settings` link, honest mode status) and harmonized warm brass checkboxes/coach cards across all 4 accessibility modes (`visually-impaired`, `physically-disabled`, `beginner`, `normal`).
+- **Studio-Lit Original SVG Chess Pieces:** Upgraded all 7 distinct styles (`classic-staunton`, `minimalist`, `wooden`, `royal`, `medieval`, `modern`, `accessible`) in `src/chess/pieceStyles.tsx` with multi-bezier Staunton silhouettes, linear lighting gradients, knight manes, crown pearls, chamfered bases, and contact shadows (zero external URLs, 100% original vectors).
+- **Opt-In Experimental Piper Neural TTS Adapter:** Created `src/voice/piperAdapter.ts` (`VITE_PIPER_TTS_URL` probe, graceful fallback to Browser `SpeechSynthesis`, zero ~63 MB binaries bundled or auto-downloaded), documented license/RAM/size/latency in `docs/PIPER_TTS_EVALUATION.md`, and wired opt-in probe card into `src/components/VoiceSettingsPanel.tsx`.
+- **Zero Static Demo Values:** All turn indicators, captured pieces, material balance, eval gauge (`+0.34` after `1. e4 e5 2. Nf3`, `+0.23` start), MultiPV lines, move history, and coaching explanations derive strictly from live `chess.js` + `EngineManager` bound to the current FEN (`liveEvalFen === fen`).
+- **Verification & Visual QA:**
+  - `npm run typecheck`: PASS (`0` errors).
+  - `npm run build`: PASS (`vite build`, Stockfish assets synced).
+  - `npm test`: **15/15 Node suites passed** (including new `tests/v32-phase2.cjs` 5/5).
+  - `npm run test:e2e`: **9/9 Chromium Playwright tests passed**.
+  - `scripts/capture-v32-phase2.mjs`: 8 real screenshots captured in `docs/screenshots/v32-phase2/` (`1440x900` dark/light/visually-impaired, `1280x720`, `768x1024`, `390x844`, effective `125%` & `150%` zoom) — **zero horizontal overflow**, **`0.00px` square aspect delta** on all 8 viewports.
+  - Visual polish fixes applied after screenshot review: snapped eval bar flush to board frame, removed ghost outer border, hid legacy purple pawn header icon, fixed wrapped ribbon height at 150% zoom (`minmax(48px, auto)`), balanced above-the-fold board heights (`580px` desktop, `450px` laptop), harmonized legacy dock colors (navy box/blue checkboxes/cyan accents).
+- **Constraints & Safety:** ₹0 expenditure, `main` (`v3.0.0` @ `1c94656`) and Production (`https://vocal-chess.pages.dev`) untouched (`0` prod secrets, `PUBLIC_AI_ENABLED="false"`). Remaining pages will be redesigned only after owner approval of Phase 2.
+

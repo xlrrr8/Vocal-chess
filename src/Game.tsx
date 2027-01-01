@@ -36,6 +36,7 @@ import { useGamePersistence } from "./hooks/useGamePersistence";
 import type { ChessStateSnapshot } from "./agents/chess/types";
 import { ENGINE_BACKEND_LABELS } from "./engine/types";
 import { formatEngineScore } from "./engine/uciParser";
+import { scoreToWhiteEvalPercent } from "./engine/evalGauge";
 import type { SavedGameRecord } from "./gamePersistence";
 import BeginnerPanel from "./BeginnerPanel";
 import type { CoachMessage } from "./BeginnerPanel";
@@ -143,6 +144,26 @@ const answerChoice = (text: string, choices: Move[], game: Chess): Move | undefi
   return undefined;
 };
 
+const formatPvLineToSan = (startFen: string, pv: string[], maxPlies = 5): string => {
+  try {
+    const temp = new Chess(startFen);
+    const sanList: string[] = [];
+    for (const uci of pv.slice(0, maxPlies)) {
+      if (!uci || uci.length < 4) break;
+      const mv = temp.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        ...(uci.length >= 5 ? { promotion: uci[4] } : {}),
+      });
+      if (!mv) break;
+      sanList.push(mv.san);
+    }
+    return sanList.join(" ");
+  } catch {
+    return "";
+  }
+};
+
 export type MoveRecord = {
   san: string;
   moveNumber: number;
@@ -156,7 +177,7 @@ interface GameProps {
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
   const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
-  const { prefs, updateAppearance } = usePreferences();
+  const { prefs, effectiveTheme, updateAppearance } = usePreferences();
   const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
   const [developerMode, setDeveloperMode] = useState<boolean>(() => {
     try {
@@ -238,14 +259,20 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     isAnalyzing,
     analysisProgress,
     analysis,
+    liveEval,
+    isLiveEvalBusy,
     engineError,
     getEngine,
     requestBestMove,
+    requestLiveEval,
+    cancelLiveEval,
     runGameAnalysis,
     cancelMove,
     cancelAnalysis,
     clearAnalysis,
   } = useChessEngine();
+
+  const [liveEvalFen, setLiveEvalFen] = useState<string>("");
 
   const {
     isAgentBusy,
@@ -320,7 +347,37 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
 
   // Cancel any queued computer move when the route is left.
   const aiTimerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(aiTimerRef.current), []);
+  const liveEvalTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    window.clearTimeout(aiTimerRef.current);
+    window.clearTimeout(liveEvalTimerRef.current);
+  }, []);
+
+  // Debounced live Stockfish MultiPV evaluation for the eval gauge & candidate lines.
+  // Never competes with computer moves, post-game analysis, paused games, or game-over positions.
+  useEffect(() => {
+    window.clearTimeout(liveEvalTimerRef.current);
+    const game = gameRef.current;
+    if (paused || isAnalyzing || isAiThinking || game.isGameOver() || (isAiMode && game.turn() !== playerColor)) {
+      cancelLiveEval();
+      return;
+    }
+    const targetFen = fen;
+    let active = true;
+    liveEvalTimerRef.current = window.setTimeout(() => {
+      if (!active || pausedRef.current || gameRef.current.fen() !== targetFen) return;
+      void requestLiveEval(targetFen).then((res) => {
+        if (active && res && gameRef.current.fen() === targetFen) {
+          setLiveEvalFen(targetFen);
+        }
+      });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(liveEvalTimerRef.current);
+      cancelLiveEval();
+    };
+  }, [fen, paused, isAnalyzing, isAiThinking, isAiMode, playerColor, requestLiveEval, cancelLiveEval]);
 
   // Run AI move off the main thread via Web Worker engine manager; cancel on change/pause.
   useEffect(() => {
@@ -1233,6 +1290,47 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const opponentEdge = opponentColor === "w" ? matDiff : -matDiff;
   const playerEdge = playerColor === "w" ? matDiff : -matDiff;
 
+  // Real live engine evaluation & MultiPV candidate lines — strictly bound to the current FEN.
+  const currentLiveEval = liveEvalFen === fen && liveEval ? liveEval : null;
+  const evalScoreWhite = currentLiveEval?.score ?? null;
+  const evalPct = scoreToWhiteEvalPercent(evalScoreWhite);
+  const evalLabel = isGameOver
+    ? (game.isCheckmate() ? (game.turn() === "w" ? "0-1" : "1-0") : "½-½")
+    : evalScoreWhite
+      ? formatEngineScore(evalScoreWhite)
+      : (isLiveEvalBusy ? "..." : "—");
+  const liveCandidateRows = useMemo(() => {
+    if (!currentLiveEval || isGameOver) return [];
+    const rawLines = currentLiveEval.candidates && currentLiveEval.candidates.length > 0
+      ? currentLiveEval.candidates
+      : currentLiveEval.bestMove
+        ? [{
+            multipv: 1,
+            bestMove: currentLiveEval.bestMove,
+            score: currentLiveEval.score,
+            depth: currentLiveEval.depth,
+            pv: currentLiveEval.pv.length ? currentLiveEval.pv : [currentLiveEval.bestMove],
+          }]
+        : [];
+    return rawLines.slice(0, 2).map((line) => ({
+      multipv: line.multipv,
+      firstUci: line.bestMove || line.pv[0] || "",
+      scoreText: formatEngineScore(line.score),
+      sanLine: formatPvLineToSan(fen, line.pv.length ? line.pv : [line.bestMove]),
+      depth: line.depth,
+    })).filter((r) => Boolean(r.sanLine));
+  }, [currentLiveEval, fen, isGameOver]);
+
+  const highlightCandidateMove = (uci: string) => {
+    if (!uci || uci.length < 4 || pausedRef.current || isAiTurn(gameRef.current)) return;
+    const match = gameRef.current
+      .moves({ verbose: true })
+      .find((m) => m.from + m.to + (m.promotion || "") === uci || m.from + m.to === uci.slice(0, 4));
+    if (match) {
+      setHint({ fen: gameRef.current.fen(), move: match });
+    }
+  };
+
   useLayoutEffect(() => {
     registerVoiceHandler(handleVoiceTranscript);
     return () => registerVoiceHandler(null);
@@ -1367,8 +1465,56 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         </div>
       )}
 
-      <div className="app-shell">
-        <header className="app-header vc-game-header">
+      <div className="app-shell v32-shell">
+        <nav className="v32-icon-rail" aria-label="Workspace navigation">
+          <Link to="/" className="v32-monogram" onClick={confirmLeaveGame("/")} title="Vocal Chess Home" aria-label="Vocal Chess Home">
+            V
+          </Link>
+          <Link to="/modes" className="v32-rail-link" onClick={confirmLeaveGame("/modes")} title="Game Modes" aria-label="Game Modes">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </Link>
+          <Link to={`/game/${mode}`} className="v32-rail-link v32-rail-link-active" title="Play Workspace" aria-label="Play Workspace" aria-current="page">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 19h14M7 16l2-8 3 3 3-3 2 8z" />
+            </svg>
+          </Link>
+          <Link to="/dashboard" className="v32-rail-link" onClick={confirmLeaveGame("/dashboard")} title="Dashboard" aria-label="Dashboard">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 13h8V3H3zM13 21h8v-6h-8zM13 3h8v8h-8zM3 21h8v-4H3z" />
+            </svg>
+          </Link>
+          <Link to="/assistant" className="v32-rail-link" onClick={confirmLeaveGame("/assistant")} title="AI Assistant" aria-label="AI Assistant">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+          </Link>
+          <Link to="/history" className="v32-rail-link" onClick={confirmLeaveGame("/history")} title="History & Analytics" aria-label="History and Analytics">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18" /><path d="m7 14 4-4 4 3 5-6" />
+            </svg>
+          </Link>
+          <Link to="/settings" className="v32-rail-link" onClick={confirmLeaveGame("/settings")} title="Settings & Voice" aria-label="Settings and Voice">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.66.08 1.24.5 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </Link>
+          <span className="v32-rail-spacer" aria-hidden="true" />
+          <button
+            type="button"
+            className="v32-rail-link"
+            onClick={() => updateAppearance({ uiTheme: effectiveTheme === "dark" ? "light" : "dark" })}
+            title={effectiveTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            aria-label={effectiveTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          >
+            {effectiveTheme === "dark" ? "☀" : "☾"}
+          </button>
+        </nav>
+
+        <header className="app-header vc-game-header v32-ribbon">
           <div className="vc-game-title-block">
             <h1 ref={headingRef} tabIndex={-1} className="app-title game-mode-heading" aria-label={`Vocal Chess, ${modeConfig.title}`}>Vocal Chess</h1>
             <div className="game-mode-label">
@@ -1423,8 +1569,8 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
           </div>
         </header>
 
-        <main id="main-content" className="app-main" tabIndex={-1}>
-          <section className="board-section">
+        <main id="main-content" className="app-main v32-main" tabIndex={-1}>
+          <section className="board-section v32-stage">
             {savedRecord && moves.length === 0 && (
               <div className="saved-game-banner" role="status">
                 <span>
@@ -1439,7 +1585,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             {engineError && (
               <p className="ds-toast ds-toast-warning" role="status">{engineError}</p>
             )}
-            <div className={`card board-event-card vc-board-stage ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
+            <div className={`card board-event-card vc-board-stage v32-stage-inner ${game.isCheck() && !isGameOver ? "board-check-active" : ""}`}>
               {game.isCheck() && !isGameOver && (
                 <div className="check-banner" key={fen} role="status">
                   <span aria-hidden="true" className="check-banner-icon">♔</span>
@@ -1449,7 +1595,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               )}
 
               {/* Opponent Strip */}
-              <div className="vc-player-strip">
+              <div className="vc-player-strip v32-strip-offset">
                 <div className="vc-player-id">
                   <span className={`vc-side-dot ${opponentColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
                   <strong>{isAiMode ? `Computer (${ENGINE_BACKEND_LABELS[engineBackend]})` : `Opponent (${opponentColor === "w" ? "White" : "Black"})`}</strong>
@@ -1472,24 +1618,32 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </div>
               </div>
 
-              <ChessBoard
-                fen={fen}
-                onMove={handleSquareClick}
-                lastMoveSquares={lastMoveSquares}
-                animatingSquare={animatingSquare}
-                motionMove={motionMove}
-                checkedSquare={checkedSquare}
-                animations={prefs.appearance.animations}
-                showCoordinates={prefs.appearance.showCoordinates}
-                showLastMove={prefs.appearance.lastMoveHighlight}
-                pieceStyle={prefs.appearance.pieceStyle}
-                orientation={playerColor}
-                showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
-                hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
-              />
+              <div className="v32-board-with-eval">
+                <div className="v32-eval-col" aria-label={`Live engine evaluation: ${evalLabel}`}>
+                  <div className={`v32-eval-bar ${playerColor === "b" ? "v32-eval-flipped" : ""}`} role="meter" aria-label="White winning chance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(evalPct)}>
+                    <div className="v32-eval-fill-w" style={{ height: `${evalPct}%` }} />
+                  </div>
+                  <span className="v32-eval-readout">{evalLabel}</span>
+                </div>
+                <ChessBoard
+                  fen={fen}
+                  onMove={handleSquareClick}
+                  lastMoveSquares={lastMoveSquares}
+                  animatingSquare={animatingSquare}
+                  motionMove={motionMove}
+                  checkedSquare={checkedSquare}
+                  animations={prefs.appearance.animations}
+                  showCoordinates={prefs.appearance.showCoordinates}
+                  showLastMove={prefs.appearance.lastMoveHighlight}
+                  pieceStyle={prefs.appearance.pieceStyle}
+                  orientation={playerColor}
+                  showLegalMoves={beginnerMode && legalHighlights && prefs.appearance.legalHighlights && !paused && !isAiTurn(game) && !isGameOver}
+                  hintMove={beginnerMode && hint?.fen === fen && !paused && !isAiTurn(game) ? hint.move : null}
+                />
+              </div>
 
               {/* Player Strip */}
-              <div className="vc-player-strip">
+              <div className="vc-player-strip v32-strip-offset">
                 <div className="vc-player-id">
                   <span className={`vc-side-dot ${playerColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
                   <strong>You ({playerColor === "w" ? "White" : "Black"})</strong>
@@ -1513,7 +1667,67 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             </div>
           </section>
 
-          <section className="side-section vc-right-rail">
+          <section className="side-section vc-right-rail v32-dock">
+            <div className="v32-sanctuary-voice" aria-label="Voice and narration controls">
+              <div className="v32-voice-cta-row">
+                <span className="ds-badge ds-badge-accent">Voice &amp; Narration</span>
+                <Link to="/settings" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={confirmLeaveGame("/settings")}>
+                  Voice Settings
+                </Link>
+              </div>
+              <p className="v32-voice-status-text" role="status">
+                {assistanceText || "Speak a move, ask a coaching question, or press Ctrl+M to toggle the microphone."}
+              </p>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={() => repeatLastAnnouncement()}>
+                  Repeat Last
+                </button>
+                <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => stopSpeaking()}>
+                  Stop Speech
+                </button>
+              </div>
+            </div>
+
+            <div className="v32-eval-lines" aria-label="Live engine candidate lines">
+              <div className="v32-eval-lines-header">
+                <span>Engine Lines (MultiPV)</span>
+                <span>
+                  {isGameOver
+                    ? "Game over"
+                    : paused
+                      ? "Paused"
+                      : currentLiveEval
+                        ? `d${currentLiveEval.depth}`
+                        : isLiveEvalBusy
+                          ? "Evaluating..."
+                          : "Ready"}
+                </span>
+              </div>
+              {liveCandidateRows.length > 0 ? (
+                liveCandidateRows.map((row) => (
+                  <button
+                    key={row.multipv}
+                    type="button"
+                    className="v32-eval-line-btn"
+                    onClick={() => highlightCandidateMove(row.firstUci)}
+                    title={beginnerMode ? "Highlight this suggested move on the board" : "Verified engine candidate line"}
+                  >
+                    <span className="v32-eval-pv-text">{row.multipv}. {row.sanLine}</span>
+                    <span className="v32-score-pill">{row.scoreText}</span>
+                  </button>
+                ))
+              ) : (
+                <p className="v32-eval-empty">
+                  {isGameOver
+                    ? "Position is finished. Open Analyze Game (CPL) for a full review."
+                    : paused
+                      ? "Resume the game to refresh live evaluations."
+                      : isLiveEvalBusy || isAiThinking
+                        ? "Evaluating current position..."
+                        : "Play a move or wait briefly for verified engine lines."}
+                </p>
+              )}
+            </div>
             <div className="ds-tabs vc-rail-tabs" role="tablist" aria-label="Game panel view">
               {([
                 { id: "all", label: "Overview" },
@@ -1774,7 +1988,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         />
 
         <footer className="app-footer">
-          <span>Built for chess in a dark, minimal UI.</span>
+          <span>Vocal Chess 3.2 · Hybrid Atelier, Instrument &amp; Sanctuary workspace · Live engine evaluation</span>
         </footer>
       </div>
     </div>

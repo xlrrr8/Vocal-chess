@@ -15,12 +15,15 @@ export function useChessEngine() {
   const managerRef = useRef<EngineManager | null>(null);
   const moveAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
+  const liveEvalAbortRef = useRef<AbortController | null>(null);
 
   const [backend, setBackend] = useState<EngineBackendKind>("stockfish-wasm");
   const [isThinking, setIsThinking] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<AnalysisProgress | null>(null);
   const [analysis, setAnalysis] = useState<GameAnalysisResult | null>(null);
+  const [liveEval, setLiveEval] = useState<EngineEvalResult | null>(null);
+  const [isLiveEvalBusy, setIsLiveEvalBusy] = useState(false);
   const [engineError, setEngineError] = useState<string>("");
 
   const ensureManager = useCallback(() => {
@@ -46,6 +49,7 @@ export function useChessEngine() {
       active = false;
       moveAbortRef.current?.abort();
       analysisAbortRef.current?.abort();
+      liveEvalAbortRef.current?.abort();
       managerRef.current?.dispose();
       managerRef.current = null;
     };
@@ -163,15 +167,58 @@ export function useChessEngine() {
     [ensureManager]
   );
 
+  const requestLiveEval = useCallback(
+    async (fen: string): Promise<EngineEvalResult | null> => {
+      liveEvalAbortRef.current?.abort();
+      const controller = new AbortController();
+      liveEvalAbortRef.current = controller;
+      const manager = ensureManager();
+      setIsLiveEvalBusy(true);
+      try {
+        const result = await manager.evaluate({
+          fen,
+          depth: manager.kind === "stockfish-wasm" ? 9 : 2,
+          budgetMs: manager.kind === "stockfish-wasm" ? 450 : 350,
+          timeoutMs: 4500,
+          skillLevel: 20,
+          multiPv: manager.kind === "stockfish-wasm" ? 2 : 1,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return null;
+        setBackend(result.backend);
+        setLiveEval(result);
+        return result;
+      } catch {
+        return null;
+      } finally {
+        if (liveEvalAbortRef.current === controller) {
+          liveEvalAbortRef.current = null;
+          setIsLiveEvalBusy(false);
+        }
+      }
+    },
+    [ensureManager]
+  );
+
+  const cancelLiveEval = useCallback(() => {
+    liveEvalAbortRef.current?.abort();
+    liveEvalAbortRef.current = null;
+    setIsLiveEvalBusy(false);
+  }, []);
+
   return {
     backend,
     isThinking,
     isAnalyzing,
     analysisProgress,
     analysis,
+    liveEval,
+    isLiveEvalBusy,
     engineError,
     getEngine: ensureManager,
     requestBestMove,
+    requestLiveEval,
+    cancelLiveEval,
     runGameAnalysis,
     cancelMove,
     cancelAnalysis,

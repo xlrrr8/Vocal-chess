@@ -1,5 +1,7 @@
-// Seven genuinely distinct, 100% original inline SVG chess piece sets.
-// License: Original vector artwork created for Vocal Chess 3.1 (zero third-party assets).
+// Seven genuinely distinct, studio-crafted original inline SVG chess piece sets.
+// Combines multi-bezier Staunton silhouettes, linear lighting gradients, chamfered bases,
+// and soft contact shadows.
+// License: 100% original vector artwork created for Vocal Chess 3.2 (zero third-party assets).
 
 import React from "react";
 import type { PieceStyleId } from "../platform/preferences/preferencesStore";
@@ -14,22 +16,24 @@ export interface PieceStyleDefinition {
 }
 
 export const PIECE_STYLES: PieceStyleDefinition[] = [
-  { id: "classic-staunton", name: "Classic Staunton", description: "Balanced tournament silhouettes" },
-  { id: "minimalist", name: "Minimalist", description: "Clean geometric flat icons" },
-  { id: "wooden", name: "Wooden", description: "Warm carved ivory and walnut tones" },
-  { id: "royal", name: "Royal", description: "Ornate crowned forms with gold trim" },
-  { id: "medieval", name: "Medieval", description: "Bold angular fortress silhouettes" },
-  { id: "modern", name: "Modern", description: "Contemporary duotone vector craft" },
-  { id: "accessible", name: "Accessible", description: "Thick outlines with clear letter badges" },
+  { id: "classic-staunton", name: "Classic Staunton", description: "Sculpted ivory & ebony tournament curves" },
+  { id: "minimalist", name: "Minimalist", description: "Clean geometric flat silhouettes" },
+  { id: "wooden", name: "Wooden", description: "Warm boxwood & dark walnut finish" },
+  { id: "royal", name: "Royal", description: "Imperial ivory/plum with burnished brass trim" },
+  { id: "medieval", name: "Medieval", description: "Angular fortress iron & stone contours" },
+  { id: "modern", name: "Modern", description: "Slate-silver studio duotone vectors" },
+  { id: "accessible", name: "Accessible", description: "Thick outlines with clear piece letters" },
 ];
 
 interface Palette {
-  fill: string;
+  top: string;
+  bottom: string;
   stroke: string;
-  accent: string;
+  highlight: string;
+  detail: string;
+  shadow: string;
   strokeWidth: number;
   textColor: string;
-  rx?: number;
 }
 
 function getPalette(style: PieceStyleId, color: PieceColor): Palette {
@@ -37,216 +41,139 @@ function getPalette(style: PieceStyleId, color: PieceColor): Palette {
   switch (style) {
     case "wooden":
       return isW
-        ? { fill: "#f7e6c4", stroke: "#5c3d1e", accent: "#d4a359", strokeWidth: 2, textColor: "#3b2310" }
-        : { fill: "#59371e", stroke: "#26150a", accent: "#b8844a", strokeWidth: 2, textColor: "#f7e6c4" };
+        ? { top: "#fae8c6", bottom: "#d9b37a", stroke: "#4a2f15", highlight: "#fff6e5", detail: "#6b4723", shadow: "rgba(56,34,14,0.3)", strokeWidth: 1.5, textColor: "#3b2310" }
+        : { top: "#694122", bottom: "#331c0b", stroke: "#1c0e04", highlight: "#b8844a", detail: "#d9a968", shadow: "rgba(0,0,0,0.46)", strokeWidth: 1.4, textColor: "#fae8c6" };
     case "royal":
       return isW
-        ? { fill: "#fdfbf4", stroke: "#4a3210", accent: "#eab308", strokeWidth: 2, textColor: "#4a3210" }
-        : { fill: "#2e1f47", stroke: "#0f0a1a", accent: "#f59e0b", strokeWidth: 2, textColor: "#fef3c7" };
+        ? { top: "#fffdf6", bottom: "#eadec2", stroke: "#3b2a12", highlight: "#ffffff", detail: "#c8923a", shadow: "rgba(59,42,18,0.28)", strokeWidth: 1.5, textColor: "#3b2a12" }
+        : { top: "#3d2d4f", bottom: "#1a1126", stroke: "#0e0814", highlight: "#9e81bf", detail: "#eab308", shadow: "rgba(0,0,0,0.44)", strokeWidth: 1.4, textColor: "#fef3c7" };
     case "medieval":
       return isW
-        ? { fill: "#e5e7eb", stroke: "#1f2937", accent: "#94a3b8", strokeWidth: 2.6, textColor: "#111827" }
-        : { fill: "#1f2937", stroke: "#030712", accent: "#6b7280", strokeWidth: 2.6, textColor: "#f9fafb" };
+        ? { top: "#eef0f2", bottom: "#bfc6ce", stroke: "#1f252c", highlight: "#ffffff", detail: "#47525e", shadow: "rgba(15,23,42,0.3)", strokeWidth: 1.9, textColor: "#111827" }
+        : { top: "#363e47", bottom: "#15191e", stroke: "#050709", highlight: "#83909e", detail: "#9ca8b5", shadow: "rgba(0,0,0,0.46)", strokeWidth: 1.9, textColor: "#f3f4f6" };
     case "modern":
       return isW
-        ? { fill: "#f8fafc", stroke: "#334155", accent: "#6366f1", strokeWidth: 1.8, textColor: "#1e293b" }
-        : { fill: "#1e293b", stroke: "#0f172a", accent: "#818cf8", strokeWidth: 1.8, textColor: "#f8fafc" };
+        ? { top: "#ffffff", bottom: "#d5dce5", stroke: "#232a36", highlight: "#ffffff", detail: "#2ea084", shadow: "rgba(15,23,42,0.26)", strokeWidth: 1.45, textColor: "#1e293b" }
+        : { top: "#394352", bottom: "#161c26", stroke: "#0c1016", highlight: "#73829c", detail: "#4ec4a8", shadow: "rgba(0,0,0,0.4)", strokeWidth: 1.35, textColor: "#f1f5f9" };
     case "minimalist":
       return isW
-        ? { fill: "#ffffff", stroke: "#475569", accent: "#cbd5e1", strokeWidth: 1.7, textColor: "#0f172a" }
-        : { fill: "#0f172a", stroke: "#0f172a", accent: "#475569", strokeWidth: 1.7, textColor: "#ffffff" };
+        ? { top: "#ffffff", bottom: "#eef1f5", stroke: "#334155", highlight: "#ffffff", detail: "#94a3b8", shadow: "rgba(15,23,42,0.18)", strokeWidth: 1.6, textColor: "#0f172a" }
+        : { top: "#27303f", bottom: "#11161f", stroke: "#0b0f17", highlight: "#64748b", detail: "#94a3b8", shadow: "rgba(0,0,0,0.32)", strokeWidth: 1.6, textColor: "#ffffff" };
     case "accessible":
       return isW
-        ? { fill: "#ffffff", stroke: "#000000", accent: "#fde047", strokeWidth: 3.1, textColor: "#000000" }
-        : { fill: "#000000", stroke: "#ffffff", accent: "#38bdf8", strokeWidth: 3.1, textColor: "#ffffff" };
+        ? { top: "#ffffff", bottom: "#f3f4f6", stroke: "#000000", highlight: "#fde047", detail: "#eab308", shadow: "rgba(0,0,0,0.28)", strokeWidth: 3.1, textColor: "#000000" }
+        : { top: "#111111", bottom: "#000000", stroke: "#ffffff", highlight: "#38bdf8", detail: "#38bdf8", shadow: "rgba(0,0,0,0.4)", strokeWidth: 3.1, textColor: "#ffffff" };
     case "classic-staunton":
     default:
       return isW
-        ? { fill: "#faf8f3", stroke: "#1e2430", accent: "#e2dccd", strokeWidth: 2.1, textColor: "#1e2430" }
-        : { fill: "#232936", stroke: "#0b0f17", accent: "#505a70", strokeWidth: 2.1, textColor: "#f1f5f9" };
+        ? { top: "#fffaf0", bottom: "#dfd1b4", stroke: "#2a2018", highlight: "#ffffff", detail: "#5e462f", shadow: "rgba(42,32,24,0.28)", strokeWidth: 1.45, textColor: "#2a2018" }
+        : { top: "#3d332c", bottom: "#18120e", stroke: "#0c0806", highlight: "#826e5d", detail: "#c8a472", shadow: "rgba(0,0,0,0.45)", strokeWidth: 1.32, textColor: "#f3ece2" };
   }
 }
 
-function renderClassicShape(type: PieceType, p: Palette, royalTrim: boolean, angular: boolean): React.ReactNode {
-  const s = { fill: p.fill, stroke: p.stroke, strokeWidth: p.strokeWidth, strokeLinejoin: (angular ? "miter" : "round") as "miter" | "round", strokeLinecap: "round" as const };
-  const trim = { fill: p.accent, stroke: p.stroke, strokeWidth: 1.2 };
+function renderStaunton(type: PieceType, pal: Palette, gradId: string, angular = false): React.ReactNode {
+  const join = angular ? ("miter" as const) : ("round" as const);
+  const g = { stroke: pal.stroke, strokeWidth: pal.strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: join };
+  const fill = `url(#${gradId})`;
+
   switch (type) {
     case "p":
       return (
-        <>
-          <circle cx="22.5" cy="14" r={angular ? "5.2" : "5.8"} {...s} />
-          <path d={angular ? "M16 37 L19 21 L26 21 L29 37 Z" : "M14 37 C14 31 17.5 27 18.5 21 H26.5 C27.5 27 31 31 31 37 Z"} {...s} />
-          <rect x="11" y="36.5" width="23" height="4.5" rx={angular ? "0.5" : "2.2"} {...(royalTrim ? trim : s)} />
-        </>
+        <g {...g}>
+          <path d="M24 10.2c2.9 0 5.1 2.2 5.1 5 0 2-1.2 3.8-2.9 4.6 1.5.7 2.6 2 2.9 3.6h-10.2c.3-1.6 1.4-2.9 2.9-3.6-1.7-.8-2.9-2.6-2.9-4.6 0-2.8 2.2-5 5.1-5z" fill={fill} />
+          <path d="M17.2 23.4h13.6c-.4 1.6-1.5 2.5-2.6 3.2 2 3.2 4.6 6.2 6.8 11.2.4.9.5 1.8.5 2.7H12.5c0-.9.1-1.8.5-2.7 2.2-5 4.8-8 6.8-11.2-1.1-.7-2.2-1.6-2.6-3.2z" fill={fill} />
+          <path d="M13 38.2h22" stroke={pal.detail} strokeWidth="1.25" opacity="0.72" />
+          <path d="M21.4 12.6a3 3 0 0 0-1.2 2.7" fill="none" stroke={pal.highlight} strokeWidth="1.3" opacity="0.6" />
+          <path d="M19.8 28.4c-1.4 2.4-2.6 4.4-4 7.4" fill="none" stroke={pal.highlight} strokeWidth="1.2" opacity="0.44" />
+        </g>
       );
     case "r":
       return (
-        <>
-          <path
-            d={angular
-              ? "M11 9 H16 V13 H20 V9 H25 V13 H29 V9 H34 V18 L30 21 V35 H15 V21 L11 18 Z"
-              : "M12 10 H16.5 V14 H20.2 V10 H24.8 V14 H28.5 V10 H33 V18.5 L29.5 21 V34.5 H15.5 V21 L12 18.5 Z"}
-            {...s}
-          />
-          <rect x="13" y="34" width="19" height="3" rx="1" {...(royalTrim ? trim : s)} />
-          <rect x="10" y="36.5" width="25" height="4.5" rx={angular ? "0.5" : "2"} {...s} />
-          {royalTrim && <line x1="15.5" y1="21" x2="29.5" y2="21" stroke={p.accent} strokeWidth="2.4" />}
-        </>
+        <g {...g}>
+          <path d="M11.5 9.2h4.4v4.1h4.6V9.2h7v4.1h4.6V9.2h4.4v7.6l-3.6 3.3V33l2.6 3.2v1.6h1.7v2.9H10.8v-2.9h1.7v-1.6L15.1 33V20.1l-3.6-3.3V9.2z" fill={fill} />
+          <path d="M11.8 16.8h24.4M15.1 20.1h17.8M15.1 33h17.8M12.5 36.2h23M10.8 38.2h26.4" fill="none" stroke={pal.detail} strokeWidth="1.15" opacity="0.72" />
+          <path d="M17.2 21.8v9.4" fill="none" stroke={pal.highlight} strokeWidth="1.4" opacity="0.48" />
+        </g>
       );
     case "n":
       return (
-        <>
-          <path
-            d={angular
-              ? "M13 36 L14 27 L19 22 L12 20 L14 14 L21 9 L28 11 L33 21 L32 36 Z"
-              : "M13.5 36.5 C13.5 29 17 25 20.5 22 L13.5 20.5 C12 17 15.5 11.5 22 9.5 C27 9 32 13.5 32.5 22 L31.5 36.5 Z"}
-            {...s}
-          />
-          <circle cx="19" cy="15.5" r="1.4" fill={royalTrim ? p.accent : p.stroke} />
-          <rect x="10.5" y="36.5" width="24" height="4.5" rx={angular ? "0.5" : "2"} {...(royalTrim ? trim : s)} />
-        </>
+        <g {...g}>
+          <path d="M11.6 40.6h24.8v-2.5c0-1.6-.9-2.7-2.2-3.3 1.4-3.7 2.4-8.4 2.3-13.2-.2-6.7-3.4-11.2-9.6-12.5-1.1-1.9-2.7-3-4.1-3.1-.3 1.4-.4 2.4-.2 3.3-1.1.2-2.2.7-3.1 1.4-2.1 1.5-3.9 4.2-5.7 7.1-1.6 2.5-3.1 4.6-4.2 6.7-.8 1.5-.2 3.2 1.4 3.8 1.5.5 3 .1 4.4-.9 1.6-1.1 3.1-2.5 4.9-2.9.6 1.5-.1 3.6-2 5.4-2.3 2.2-4.6 4.4-5.7 7.4-.5 1.1-.8 2.2-.8 3.3z" fill={fill} />
+          <path d="M27.3 9.7c4.8 1.8 7.5 6.4 7.7 12.6.1 4.1-.6 8.3-1.9 11.8" fill="none" stroke={pal.highlight} strokeWidth="1.4" opacity="0.48" />
+          <path d="M26 11.8c3.2 1.6 5.2 4.7 5.7 9.1M29 18.8c1.1 2.2 1.6 4.9 1.5 8" fill="none" stroke={pal.detail} strokeWidth="1.05" opacity="0.68" />
+          <path d="M11.6 38.1h24.8M18.6 19.6c1-.3 1.9-.6 2.7-1.1" fill="none" stroke={pal.detail} strokeWidth="1.15" opacity="0.72" />
+          <circle cx="20.4" cy="15.2" r="1.2" fill={pal.stroke} stroke="none" />
+          <path d="M12.5 26.8c.7-.3 1.4-.2 1.9.3" fill="none" stroke={pal.stroke} strokeWidth="1.2" />
+        </g>
       );
     case "b":
       return (
-        <>
-          <circle cx="22.5" cy="9" r="2.6" {...(royalTrim ? trim : s)} />
-          <path
-            d={angular
-              ? "M15 34 L13 21 L22.5 11 L32 21 L30 34 Z"
-              : "M15.5 34 C14.5 27 13.5 22 22.5 11.5 C31.5 22 30.5 27 29.5 34 Z"}
-            {...s}
-          />
-          <line x1="22.5" y1="18" x2="22.5" y2="25" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2.1" />
-          <line x1="19" y1="21.5" x2="26" y2="21.5" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2.1" />
-          <rect x="11" y="36.5" width="23" height="4.5" rx={angular ? "0.5" : "2.2"} {...s} />
-          <path d="M13 36.5 Q22.5 32.5 32 36.5" fill="none" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2" />
-        </>
+        <g {...g}>
+          <circle cx="24" cy="8.2" r="2.2" fill={fill} />
+          <path d="M24 10.6c-4.9 3.6-8.4 8.7-8.4 13.7 0 3.7 1.8 6.5 4.2 8.2-.4.9-1.1 1.6-2 2.2h12.4c-.9-.6-1.6-1.3-2-2.2 2.4-1.7 4.2-4.5 4.2-8.2 0-5-3.5-10.1-8.4-13.7z" fill={fill} />
+          <path d="M27.3 14.3l-5.7 5.8" fill="none" stroke={pal.stroke} strokeWidth="1.5" />
+          <path d="M17 34.7h14v1.8c1.2.4 2.3 1 3.4 1.8v2.4H13.6v-2.4c1.1-.8 2.2-1.4 3.4-1.8v-1.8z" fill={fill} />
+          <path d="M24 21.8v7M20.5 25.3h7" fill="none" stroke={pal.detail} strokeWidth="1.45" />
+          <path d="M19.8 17c-1.4 2.3-2 4.6-2 7.2" fill="none" stroke={pal.highlight} strokeWidth="1.25" opacity="0.52" />
+          <path d="M13.6 38.4h20.8M18.4 32.5h11.2" fill="none" stroke={pal.detail} strokeWidth="1.1" opacity="0.68" />
+        </g>
       );
     case "q":
       return (
-        <>
-          <circle cx="9.5" cy="14" r="2.2" {...(royalTrim ? trim : s)} />
-          <circle cx="16" cy="10.5" r="2.2" {...(royalTrim ? trim : s)} />
-          <circle cx="22.5" cy="9" r="2.3" {...(royalTrim ? trim : s)} />
-          <circle cx="29" cy="10.5" r="2.2" {...(royalTrim ? trim : s)} />
-          <circle cx="35.5" cy="14" r="2.2" {...(royalTrim ? trim : s)} />
-          <path d="M10.5 16 L15 34.5 H30 L34.5 16 L28.5 23 L22.5 11.5 L16.5 23 Z" {...s} />
-          <rect x="11" y="36" width="23" height="5" rx={angular ? "0.5" : "2.2"} {...(royalTrim ? trim : s)} />
-          {royalTrim && <line x1="14.5" y1="31.5" x2="30.5" y2="31.5" stroke={p.accent} strokeWidth="2.4" />}
-        </>
+        <g {...g}>
+          <path d="M7.6 15.8l4.7 15.6c.4 1.3.9 2.2 1.6 3h20.2c.7-.8 1.2-1.7 1.6-3l4.7-15.6-8.4 8.6-2.4-12.1L24 21.6l-5.6-9.3-2.4 12.1-8.4-8.6z" fill={fill} />
+          <circle cx="7.4" cy="13.8" r="2.1" fill={fill} />
+          <circle cx="17.8" cy="10.2" r="2.1" fill={fill} />
+          <circle cx="24" cy="8.4" r="2.3" fill={fill} />
+          <circle cx="30.2" cy="10.2" r="2.1" fill={fill} />
+          <circle cx="40.6" cy="13.8" r="2.1" fill={fill} />
+          <path d="M13.5 34.4h21v2.2c1.1.5 2 1.1 2.5 1.8v2.3H11v-2.3c.5-.7 1.4-1.3 2.5-1.8v-2.2z" fill={fill} />
+          <path d="M13.4 31.4c6.8-1.9 14.4-1.9 21.2 0M13.5 34.4c6.8-1.5 14.2-1.5 21 0M11 38.4h26" fill="none" stroke={pal.detail} strokeWidth="1.25" opacity="0.76" />
+          <path d="M12.5 20.6l2.5 8.8" fill="none" stroke={pal.highlight} strokeWidth="1.2" opacity="0.48" />
+        </g>
       );
     case "k":
     default:
       return (
-        <>
-          <line x1="22.5" y1="5.5" x2="22.5" y2="14" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2.8" strokeLinecap="round" />
-          <line x1="18.2" y1="9.2" x2="26.8" y2="9.2" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2.8" strokeLinecap="round" />
-          <path
-            d={angular
-              ? "M13.5 34.5 L9.5 19 L17.5 15 L22.5 20 L27.5 15 L35.5 19 L31.5 34.5 Z"
-              : "M14 34.5 C9.5 26 8.5 18 15.5 15.5 C19.5 14.5 21.5 17 22.5 19 C23.5 17 25.5 14.5 29.5 15.5 C36.5 18 35.5 26 31 34.5 Z"}
-            {...s}
-          />
-          <rect x="10.5" y="36" width="24" height="5" rx={angular ? "0.5" : "2.2"} {...(royalTrim ? trim : s)} />
-          <line x1="13.8" y1="31.5" x2="31.2" y2="31.5" stroke={royalTrim ? p.accent : p.stroke} strokeWidth="2.1" />
-        </>
+        <g {...g}>
+          <path d="M24 5.4v7.6M20.2 8.7h7.6" fill="none" stroke={pal.stroke} strokeWidth="2.4" />
+          <path d="M24 5.9v6.6M20.7 8.7h6.6" fill="none" stroke={pal.detail} strokeWidth="1.15" />
+          <path d="M24 19.6c-1.8-3.9-5.8-6.4-9.8-5.1-4.8 1.5-6.6 7.3-3.7 12.6 1.5 2.7 3.2 4.8 3.9 6.6h19.2c.7-1.8 2.4-3.9 3.9-6.6 2.9-5.3 1.1-11.1-3.7-12.6-4-1.3-8 1.2-9.8 5.1z" fill={fill} />
+          <path d="M13.5 33.7h21v2.6c1.2.5 2.1 1.2 2.5 2v2.4H11v-2.4c.4-.8 1.3-1.5 2.5-2v-2.6z" fill={fill} />
+          <path d="M24 19.6v14.1" fill="none" stroke={pal.detail} strokeWidth="1.05" opacity="0.46" />
+          <path d="M13.6 31.2c6.7-2 14.1-2 20.8 0M13.5 33.7c6.8-1.6 14.2-1.6 21 0M11 38.4h26" fill="none" stroke={pal.detail} strokeWidth="1.25" opacity="0.76" />
+          <path d="M12.2 19.4c-1.2 2.5-.6 5.6 1.4 8.7" fill="none" stroke={pal.highlight} strokeWidth="1.25" opacity="0.52" />
+        </g>
       );
   }
 }
 
-function renderMinimalistShape(type: PieceType, p: Palette): React.ReactNode {
-  const s = { fill: p.fill, stroke: p.stroke, strokeWidth: p.strokeWidth };
+function renderMinimalist(type: PieceType, p: Palette, gradId: string): React.ReactNode {
+  const s = { fill: `url(#${gradId})`, stroke: p.stroke, strokeWidth: p.strokeWidth, strokeLinejoin: "round" as const };
   switch (type) {
-    case "p":
-      return (
-        <>
-          <circle cx="22.5" cy="16" r="6" {...s} />
-          <path d="M13 38 L18.5 24 H26.5 L32 38 Z" {...s} />
-        </>
-      );
-    case "r":
-      return (
-        <>
-          <rect x="12" y="10" width="21" height="8" rx="1.5" {...s} />
-          <rect x="15" y="18" width="15" height="14" {...s} />
-          <rect x="10" y="32" width="25" height="7" rx="1.5" {...s} />
-        </>
-      );
-    case "n":
-      return (
-        <>
-          <polygon points="12,38 14,22 20,10 31,14 27,22 33,38" {...s} />
-          <circle cx="23" cy="16" r="1.5" fill={p.textColor} />
-        </>
-      );
-    case "b":
-      return (
-        <>
-          <polygon points="22.5,8 31,24 22.5,33 14,24" {...s} />
-          <rect x="12" y="33" width="21" height="6" rx="1.5" {...s} />
-        </>
-      );
-    case "q":
-      return (
-        <>
-          <polygon points="9,15 16,25 22.5,9 29,25 36,15 32,33 13,33" {...s} />
-          <rect x="11" y="33" width="23" height="6" rx="1.5" {...s} />
-        </>
-      );
-    case "k":
-    default:
-      return (
-        <>
-          <rect x="20.5" y="7" width="4" height="12" rx="1" {...s} />
-          <rect x="16.5" y="10.5" width="12" height="4" rx="1" {...s} />
-          <rect x="12" y="19" width="21" height="14" rx="5" {...s} />
-          <rect x="10" y="33" width="25" height="6" rx="1.5" {...s} />
-        </>
-      );
+    case "p": return (<><circle cx="24" cy="17" r="6.2" {...s} /><path d="M14 40L19.5 25h9L34 40z" {...s} /></>);
+    case "r": return (<><rect x="13" y="10" width="22" height="8.5" rx="2" {...s} /><rect x="16" y="18.5" width="16" height="14.5" {...s} /><rect x="11" y="33" width="26" height="7" rx="2" {...s} /></>);
+    case "n": return (<><polygon points="13,40 15,23 21,10 33,14 29,23 35,40" {...s} /><circle cx="24.5" cy="16.5" r="1.5" fill={p.textColor} /></>);
+    case "b": return (<><polygon points="24,8 33,24 24,33 15,24" {...s} /><rect x="13" y="33" width="22" height="7" rx="2" {...s} /></>);
+    case "q": return (<><polygon points="9,16 17,26 24,9 31,26 39,16 34,33 14,33" {...s} /><rect x="12" y="33" width="24" height="7" rx="2" {...s} /></>);
+    default: return (<><rect x="22" y="7" width="4" height="12" rx="1" {...s} /><rect x="18" y="10.5" width="12" height="4" rx="1" {...s} /><rect x="13" y="19" width="22" height="14" rx="5.5" {...s} /><rect x="11" y="33" width="26" height="7" rx="2" {...s} /></>);
   }
 }
 
-function renderModernShape(type: PieceType, p: Palette): React.ReactNode {
-  return (
-    <>
-      <g transform="translate(1.2 1.8)" opacity="0.22">
-        {renderClassicShape(type, { ...p, fill: p.accent, stroke: p.accent }, false, false)}
-      </g>
-      {renderClassicShape(type, p, false, false)}
-      <line x1="15" y1="38.7" x2="30" y2="38.7" stroke={p.accent} strokeWidth="1.9" strokeLinecap="round" />
-    </>
-  );
-}
-
-function renderAccessibleShape(type: PieceType, p: Palette): React.ReactNode {
-  const letter = type.toUpperCase();
+function renderAccessible(type: PieceType, p: Palette): React.ReactNode {
   const isRoyalty = type === "k" || type === "q";
   return (
     <>
       {isRoyalty ? (
-        <polygon
-          points="22.5,5 38,14 38,31 22.5,40 7,31 7,14"
-          fill={p.fill}
-          stroke={p.stroke}
-          strokeWidth={p.strokeWidth}
-          strokeLinejoin="round"
-        />
+        <polygon points="24,5 40,14.5 40,32.5 24,42 8,32.5 8,14.5" fill={p.top} stroke={p.stroke} strokeWidth={p.strokeWidth} strokeLinejoin="round" />
       ) : type === "p" ? (
-        <circle cx="22.5" cy="23.5" r="14.5" fill={p.fill} stroke={p.stroke} strokeWidth={p.strokeWidth} />
+        <circle cx="24" cy="24" r="15.5" fill={p.top} stroke={p.stroke} strokeWidth={p.strokeWidth} />
       ) : (
-        <rect x="7" y="7" width="31" height="31" rx="7" fill={p.fill} stroke={p.stroke} strokeWidth={p.strokeWidth} />
+        <rect x="7.5" y="7.5" width="33" height="33" rx="8" fill={p.top} stroke={p.stroke} strokeWidth={p.strokeWidth} />
       )}
-      <circle cx="22.5" cy="22.5" r="10.2" fill="none" stroke={p.accent} strokeWidth="2.2" opacity="0.95" />
-      <text
-        x="22.5"
-        y="28.5"
-        textAnchor="middle"
-        fontSize="18"
-        fontWeight="900"
-        fontFamily="Inter, system-ui, sans-serif"
-        fill={p.textColor}
-      >
-        {letter}
+      <circle cx="24" cy="24" r="11" fill="none" stroke={p.detail} strokeWidth="2.3" />
+      <text x="24" y="30.5" textAnchor="middle" fontSize="19" fontWeight="900" fontFamily="Inter, system-ui, sans-serif" fill={p.textColor}>
+        {type.toUpperCase()}
       </text>
     </>
   );
@@ -258,21 +185,24 @@ export const ChessPieceSvg: React.FC<{
   styleId: PieceStyleId;
   className?: string;
 }> = ({ type, color, styleId, className = "" }) => {
-  const palette = getPalette(styleId, color);
+  const pal = getPalette(styleId, color);
+  const gradId = `vc-p-${styleId}-${color}`;
   return (
-    <svg
-      viewBox="0 0 45 45"
-      className={`vc-piece-svg ${className}`}
-      aria-hidden="true"
-      focusable="false"
-    >
-      {styleId === "minimalist" && renderMinimalistShape(type, palette)}
-      {styleId === "modern" && renderModernShape(type, palette)}
-      {styleId === "accessible" && renderAccessibleShape(type, palette)}
-      {styleId === "royal" && renderClassicShape(type, palette, true, false)}
-      {styleId === "medieval" && renderClassicShape(type, palette, false, true)}
-      {styleId === "wooden" && renderClassicShape(type, palette, true, false)}
-      {styleId === "classic-staunton" && renderClassicShape(type, palette, false, false)}
+    <svg viewBox="0 0 48 48" className={`vc-piece-svg ${className}`} aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={gradId} x1="0.18" y1="0.06" x2="0.86" y2="0.94">
+          <stop offset="0%" stopColor={pal.top} />
+          <stop offset="100%" stopColor={pal.bottom} />
+        </linearGradient>
+      </defs>
+      {styleId !== "accessible" && (
+        <ellipse cx="24" cy="42.2" rx="13.5" ry="2.2" fill={pal.shadow} />
+      )}
+      {styleId === "minimalist" && renderMinimalist(type, pal, gradId)}
+      {styleId === "accessible" && renderAccessible(type, pal)}
+      {styleId === "medieval" && renderStaunton(type, pal, gradId, true)}
+      {(styleId === "classic-staunton" || styleId === "wooden" || styleId === "royal" || styleId === "modern") &&
+        renderStaunton(type, pal, gradId, false)}
     </svg>
   );
 };

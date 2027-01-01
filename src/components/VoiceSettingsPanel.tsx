@@ -8,12 +8,16 @@ import {
   testVoiceSample,
 } from "../voice/narrationService";
 import type { VoiceOptionInfo } from "../voice/narrationService";
+import { PIPER_CANDIDATE_VOICES, probePiperAvailability } from "../voice/piperAdapter";
+import type { PiperProbeResult } from "../voice/piperAdapter";
 
 const VoiceSettingsPanel: React.FC = () => {
   const { prefs, updateNarration } = usePreferences();
   const { narration } = prefs;
   const [voices, setVoices] = useState<VoiceOptionInfo[]>([]);
   const [feedback, setFeedback] = useState("");
+  const [piperEnabled, setPiperEnabled] = useState(false);
+  const [piperStatus, setPiperStatus] = useState<PiperProbeResult | null>(null);
 
   useEffect(() => {
     const refresh = () => setVoices(listEnglishVoices());
@@ -247,6 +251,38 @@ const VoiceSettingsPanel: React.FC = () => {
             />
           </label>
         </div>
+      </div>
+
+      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
+        <h3 className="ds-card-title">Experimental Neural TTS — Piper (Opt-In, Browser Fallback)</h3>
+        <p className="ds-card-subtitle">
+          Optional self-hosted neural voice adapter (MIT runtime). No ~63 MB voice model is bundled or auto-downloaded. When unavailable, enhanced Browser SpeechSynthesis stays active seamlessly.
+        </p>
+        <label className="ds-toggle-row">
+          <span>Enable experimental Piper endpoint probe</span>
+          <input
+            type="checkbox"
+            checked={piperEnabled}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setPiperEnabled(next);
+              if (next) {
+                setPiperStatus({ status: "checking", endpointConfigured: false, reason: "Checking Piper endpoint..." });
+                void probePiperAvailability().then(setPiperStatus);
+              } else {
+                setPiperStatus(null);
+              }
+            }}
+          />
+        </label>
+        {piperStatus && (
+          <p className={`ds-toast ${piperStatus.status === "available" ? "ds-toast-success" : "ds-toast-info"}`} role="status" style={{ marginTop: 10 }}>
+            <strong>{piperStatus.status === "available" ? "Piper Ready:" : "Browser Fallback Active:"}</strong> {piperStatus.reason}
+          </p>
+        )}
+        <p className="ds-card-subtitle" style={{ marginTop: 10, marginBottom: 0 }}>
+          Candidate models evaluated: {PIPER_CANDIDATE_VOICES.map((v) => `${v.id} (~${v.approxDownloadMb} MB, ~${v.approxRamMb} MB RAM)`).join(" · ")}. See <code>docs/PIPER_TTS_EVALUATION.md</code>.
+        </p>
       </div>
     </div>
   );

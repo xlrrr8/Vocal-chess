@@ -83,7 +83,7 @@ export function createDefaultPreferences(): UserPreferences {
     version: 1,
     appearance: {
       uiTheme: "dark",
-      boardTheme: "classic-green",
+      boardTheme: "royal-wood",
       pieceStyle: "classic-staunton",
       boardSize: "standard",
       showCoordinates: true,

@@ -83,7 +83,7 @@ describe("Vocal Chess 3.1 — Board Themes, Piece Styles & Preferences", () => {
       narration: { rate: 99, pitch: -5, volume: 4, accent: "xx-YY", verbosity: "novel" },
     });
     assert.equal(clean.appearance.uiTheme, "dark");
-    assert.equal(clean.appearance.boardTheme, "classic-green");
+    assert.equal(clean.appearance.boardTheme, "royal-wood");
     assert.equal(clean.appearance.pieceStyle, "classic-staunton");
     assert.equal(clean.narration.rate, 1.4);
     assert.equal(clean.narration.pitch, 0.8);
@@ -92,9 +92,9 @@ describe("Vocal Chess 3.1 — Board Themes, Piece Styles & Preferences", () => {
 
     const storage = createMemStorage();
     const userA = prefsStore.createDefaultPreferences();
-    userA.appearance.boardTheme = "royal-wood";
+    userA.appearance.boardTheme = "ocean-blue";
     prefsStore.savePreferences(userA, "user-A", storage);
-    assert.equal(prefsStore.loadPreferences("user-A", storage).appearance.boardTheme, "royal-wood");
+    assert.equal(prefsStore.loadPreferences("user-A", storage).appearance.boardTheme, "ocean-blue");
   });
 });
 
