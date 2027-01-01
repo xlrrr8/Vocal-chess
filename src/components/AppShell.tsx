@@ -1,0 +1,127 @@
+import React, { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../platform/auth/AuthContext";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+interface AppShellProps {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}
+
+const NAV_ITEMS = [
+  { to: "/", label: "Home", icon: "⌂" },
+  { to: "/modes", label: "Play Modes", icon: "♟" },
+  { to: "/dashboard", label: "Dashboard", icon: "◫" },
+  { to: "/assistant", label: "AI Assistant", icon: "✦" },
+  { to: "/history", label: "History & Stats", icon: "◴" },
+];
+
+const AppShell: React.FC<AppShellProps> = ({ title, subtitle, children }) => {
+  const { pathname } = useLocation();
+  const { isAuthenticated, user, hasMinRole } = useAuth();
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => undefined);
+    setInstallPrompt(null);
+  };
+
+  return (
+    <div className="vc-layout">
+      <aside className={`vc-sidebar ${navOpen ? "vc-sidebar-open" : ""}`} aria-label="Workspace navigation">
+        <div className="vc-brand">
+          <span className="vc-brand-mark" aria-hidden="true">♞</span>
+          <div>
+            <strong>Vocal Chess</strong>
+            <span className="vc-version-pill">3.0</span>
+          </div>
+          <button
+            type="button"
+            className="ghost-btn vc-nav-toggle"
+            aria-expanded={navOpen}
+            aria-label="Toggle navigation menu"
+            onClick={() => setNavOpen((v) => !v)}
+          >
+            ☰
+          </button>
+        </div>
+
+        <nav className="vc-nav-list">
+          {NAV_ITEMS.map((item) => {
+            const active = pathname === item.to;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`vc-nav-item ${active ? "vc-nav-active" : ""}`}
+                onClick={() => setNavOpen(false)}
+              >
+                <span aria-hidden="true" className="vc-nav-icon">{item.icon}</span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+          {hasMinRole("admin") && (
+            <Link
+              to="/admin"
+              className={`vc-nav-item ${pathname === "/admin" ? "vc-nav-active" : ""}`}
+              onClick={() => setNavOpen(false)}
+            >
+              <span aria-hidden="true" className="vc-nav-icon">⚙</span>
+              <span>Admin Console</span>
+            </Link>
+          )}
+        </nav>
+
+        <div className="vc-sidebar-footer">
+          {installPrompt && (
+            <button type="button" className="primary-btn vc-install-btn" onClick={() => void handleInstall()}>
+              Install App
+            </button>
+          )}
+          <Link to={isAuthenticated ? "/dashboard" : "/auth"} className="vc-account-card" onClick={() => setNavOpen(false)}>
+            <span className="vc-avatar" aria-hidden="true">
+              {(user.displayName || "G").slice(0, 1).toUpperCase()}
+            </span>
+            <div className="vc-account-meta">
+              <strong>{isAuthenticated ? user.displayName : "Guest Player"}</strong>
+              <span>{isAuthenticated ? user.role : "Sign in for sync"}</span>
+            </div>
+          </Link>
+        </div>
+      </aside>
+
+      <main id="main-content" className="vc-content" tabIndex={-1}>
+        <header className="vc-page-header">
+          <div>
+            <h1>{title}</h1>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <Link to="/modes" className="primary-btn" style={{ textDecoration: "none", padding: "10px 22px", fontSize: "0.9rem" }}>
+            Play Chess →
+          </Link>
+        </header>
+        {children}
+      </main>
+    </div>
+  );
+};
+
+export default AppShell;

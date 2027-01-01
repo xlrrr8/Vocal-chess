@@ -9,6 +9,10 @@ export interface PagesEnv {
   TRANSCRIBE_DAILY_LIMIT?: string;
   ALLOWED_ORIGINS?: string;
   PUBLIC_AI_ENABLED?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
+  REQUIRE_AUTH_FOR_COACH?: string;
+  ADMIN_ONLY_AI?: string;
   USAGE_KV?: {
     get: (key: string) => Promise<string | null>;
     put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
@@ -103,7 +107,7 @@ export function buildSecurityHeaders(originHeader: string | null, requestId: str
     headers["Access-Control-Allow-Origin"] = originHeader;
     headers["Vary"] = "Origin";
     headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
   }
   return headers;
 }

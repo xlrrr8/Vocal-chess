@@ -24,6 +24,8 @@ const AGENT_QUERY_INTENTS = new Set<ChessIntent["kind"]>([
   "followup_repeat",
   "followup_simpler",
   "position_summary",
+  "greeting",
+  "off_topic",
 ]);
 
 export interface AgentAskResult extends AgentResponse {
@@ -31,9 +33,19 @@ export interface AgentAskResult extends AgentResponse {
   fallbackReason?: string;
 }
 
-export function useChessAgents(getEngine: () => EngineProvider | null) {
+export interface UseChessAgentsOptions {
+  getAccessToken?: () => string | undefined;
+  getMemoryFacts?: () => string[];
+}
+
+export function useChessAgents(
+  getEngine: () => EngineProvider | null,
+  options: UseChessAgentsOptions = {}
+) {
   const systemRef = useRef<ChessAgentSystem | null>(null);
   const modelServiceRef = useRef<HybridModelService | null>(null);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const [isBusy, setIsBusy] = useState(false);
   const [intelligenceMode, setModeState] = useState<IntelligenceMode>("offline");
   const [providerStatus, setProviderStatus] = useState<ModelProviderStatus>(() => ({
@@ -55,7 +67,9 @@ export function useChessAgents(getEngine: () => EngineProvider | null) {
 
   const ensureModelService = useCallback(() => {
     if (!modelServiceRef.current) {
-      modelServiceRef.current = new HybridModelService();
+      const svc = new HybridModelService();
+      svc.setTokenGetter(() => optionsRef.current.getAccessToken?.());
+      modelServiceRef.current = svc;
     }
     return modelServiceRef.current;
   }, []);
@@ -117,6 +131,7 @@ export function useChessAgents(getEngine: () => EngineProvider | null) {
             baseResponse: base,
             userInput: input,
             state,
+            memoryFacts: optionsRef.current.getMemoryFacts?.() ?? [],
             verbosity: state.mode === "beginner" ? "simple" : "normal",
           });
           setProviderStatus(svc.getStatus());

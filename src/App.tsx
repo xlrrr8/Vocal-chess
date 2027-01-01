@@ -1,8 +1,15 @@
 import React, { useCallback, useRef, useState } from "react";
-import { HashRouter as Router, Routes, Route, Navigate, useParams, useLocation, useNavigate } from "react-router-dom";
+import { HashRouter as Router, Routes, Route, Navigate, Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
 import ModeSelection from "./ModeSelection";
 import Game from "./Game";
+import AuthPage from "./pages/AuthPage";
+import DashboardPage from "./pages/DashboardPage";
+import AdminPage from "./pages/AdminPage";
+import AssistantPage from "./pages/AssistantPage";
+import HistoryPage from "./pages/HistoryPage";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { AuthProvider, useAuth } from "./platform/auth/AuthContext";
 import { GAME_MODES, isGameMode } from "./gameModes";
 import VoiceController from "./VoiceController";
 import { PROVIDER_LABELS, speak } from "./speech";
@@ -21,6 +28,7 @@ const GameRoute: React.FC<{ register: RegisterHandler }> = ({ register }) => {
 const VoiceRouter: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isAuthenticated, user, hasMinRole } = useAuth();
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [activeProvider, setActiveProvider] = useState<VoiceProvider>("none");
   const gameHandler = useRef<TranscriptHandler | null>(null);
@@ -70,6 +78,16 @@ const VoiceRouter: React.FC = () => {
             <strong>Voice control{providerSuffix}</strong>
             <span>{gamePage ? "Say your move or a supported command." : "Say start playing, choose a mode, or help."}</span>
           </div>
+          <nav className="session-nav-links" aria-label="Account navigation">
+            {isAuthenticated ? (
+              <>
+                <Link to="/dashboard" className="ghost-btn session-nav-btn">{user.displayName}</Link>
+                {hasMinRole("admin") && <Link to="/admin" className="ghost-btn session-nav-btn">Admin</Link>}
+              </>
+            ) : (
+              <Link to="/auth" className="ghost-btn session-nav-btn">Sign In</Link>
+            )}
+          </nav>
           {/* This controller stays mounted across every route. */}
           <VoiceController
             onTranscript={routeTranscript}
@@ -82,6 +100,11 @@ const VoiceRouter: React.FC = () => {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/modes" element={<ModeSelection />} />
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/assistant" element={<AssistantPage />} />
+        <Route path="/history" element={<HistoryPage />} />
+        <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute minRole="admin"><AdminPage /></ProtectedRoute>} />
         <Route path="/game" element={<Navigate to="/modes" replace />} />
         <Route path="/game/:mode" element={<GameRoute register={register} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -90,5 +113,11 @@ const VoiceRouter: React.FC = () => {
   );
 };
 
-const App: React.FC = () => <Router><VoiceRouter /></Router>;
+const App: React.FC = () => (
+  <Router>
+    <AuthProvider>
+      <VoiceRouter />
+    </AuthProvider>
+  </Router>
+);
 export default App;

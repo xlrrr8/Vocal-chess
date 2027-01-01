@@ -79,6 +79,9 @@ export class RemoteProxyModelProvider implements ModelProvider {
   private readonly endpoint: string;
   private readonly budget: TokenRequestBudget;
   private readonly budgetConfig: ProviderBudget;
+  private getAccessToken: () => string | undefined = () => undefined;
+  private authRequired = false;
+  private publicAiEnabled = false;
   private available = false;
   private lastError = "";
   private activeAbort: AbortController | null = null;
@@ -87,6 +90,18 @@ export class RemoteProxyModelProvider implements ModelProvider {
     this.endpoint = endpoint;
     this.budgetConfig = { ...DEFAULT_REMOTE_BUDGET, ...budget };
     this.budget = new TokenRequestBudget(this.budgetConfig);
+  }
+
+  setTokenGetter(fn: () => string | undefined): void {
+    this.getAccessToken = fn;
+  }
+
+  isAuthRequired(): boolean {
+    return this.authRequired;
+  }
+
+  isPublicAiDisabled(): boolean {
+    return !this.publicAiEnabled && !this.available;
   }
 
   async isAvailable(signal?: AbortSignal): Promise<boolean> {
@@ -99,9 +114,20 @@ export class RemoteProxyModelProvider implements ModelProvider {
         this.lastError = "Backend unreachable";
         return false;
       }
-      const data = (await res.json()) as { configured?: boolean; coachConfigured?: boolean };
+      const data = (await res.json()) as {
+        configured?: boolean;
+        coachConfigured?: boolean;
+        publicAiEnabled?: boolean;
+        authRequired?: boolean;
+      };
+      this.authRequired = Boolean(data.authRequired);
+      this.publicAiEnabled = data.publicAiEnabled !== false;
       this.available = Boolean(data.coachConfigured ?? data.configured);
-      this.lastError = this.available ? "" : "API key not configured on backend";
+      this.lastError = this.available
+        ? ""
+        : this.publicAiEnabled === false
+          ? "Online AI disabled by server kill switch"
+          : "API key not configured on backend";
       return this.available;
     } catch {
       this.available = false;
@@ -159,10 +185,24 @@ export class RemoteProxyModelProvider implements ModelProvider {
     const timer = setTimeout(() => controller.abort(), this.budgetConfig.timeoutMs);
 
     try {
+      const accessToken = this.getAccessToken();
+      if (this.authRequired && !accessToken) {
+        this.lastError = "Sign in with a verified account for online AI";
+        return {
+          ok: false,
+          modelId: this.id,
+          locality: this.locality,
+          latencyMs: 0,
+          error: this.lastError,
+        };
+      }
       this.budget.recordRequest();
       const res = await fetch(this.endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         signal: controller.signal,
         body: JSON.stringify({
           task: request.task,
@@ -387,6 +427,12 @@ export class HybridModelService {
 
   cancel(): void {
     this.remote.cancel?.();
+  }
+
+  setTokenGetter(fn: () => string | undefined): void {
+    if (this.remote instanceof RemoteProxyModelProvider) {
+      this.remote.setTokenGetter(fn);
+    }
   }
 
   async checkRemoteAvailability(signal?: AbortSignal): Promise<boolean> {

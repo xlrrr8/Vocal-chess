@@ -190,4 +190,78 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     await expect(promoDialog).toBeHidden();
     await expect(page.getByRole("button", { name: /^a 8, White knight/i })).toBeVisible();
   });
+
+  test("Vocal Chess 3.0: protected routes, auth page, PWA assets, and guest play", async ({ page }) => {
+    // PWA assets load cleanly
+    const manifestRes = await page.request.get("/manifest.webmanifest");
+    expect(manifestRes.status()).toBe(200);
+    const swRes = await page.request.get("/sw.js");
+    expect(swRes.status()).toBe(200);
+
+    // Unauthenticated /dashboard redirects to /auth
+    await page.goto("/#/dashboard");
+    await expect(page.getByRole("heading", { name: /Vocal Chess Account/i })).toBeVisible();
+
+    const isSupabaseLive = await page.getByText(/Supabase Auth/i).isVisible();
+    if (isSupabaseLive) {
+      // Do not create spam users in live Supabase during automated E2E; verify tabs & guest flow.
+      await expect(page.getByRole("tab", { name: /Sign In/i })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /Create Account/i })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /Reset Password/i })).toBeVisible();
+      await page.getByRole("link", { name: /Continue as Guest/i }).click();
+      await page.goto("/#/game/normal");
+      await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
+      return;
+    }
+
+    // Local Account Mode: register -> dashboard real 0 stats -> admin privacy -> sign out -> guest play
+    await page.getByRole("tab", { name: /Create Account/i }).click();
+    await page.getByLabel(/Display name/i).fill("Tester");
+    await page.getByLabel(/Email address/i).fill("tester@example.com");
+    await page.getByLabel(/Password/i).fill("SecureTest!123");
+    await page.getByRole("button", { name: /^Create Account$/i }).click();
+
+    await expect(page.getByRole("heading", { name: /Welcome, Tester/i })).toBeVisible();
+    await expect(page.getByText(/Real recorded counts only/i)).toBeVisible();
+
+    await page.getByRole("link", { name: /Admin Console/i }).click();
+    await expect(page.getByRole("heading", { name: /Admin Console/i })).toBeVisible();
+    const adminText = await page.locator("main#main-content").innerText();
+    expect(adminText.includes("tester@example.com")).toBe(false);
+
+    await page.getByRole("link", { name: /Back to Dashboard/i }).click();
+    await page.getByRole("button", { name: /Sign Out/i }).click();
+    await page.goto("/#/game/normal");
+    await expect(page.getByRole("group", { name: /Chessboard/i })).toBeVisible();
+  });
+
+  test("Vocal Chess 3.0 Final: AppShell workspace, AI Assistant chat, History analytics, PWA PNG icons, and mobile nav", async ({ page }) => {
+    // Raster PWA icons serve cleanly
+    for (const iconPath of ["/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"]) {
+      const iconRes = await page.request.get(iconPath);
+      expect(iconRes.status()).toBe(200);
+    }
+
+    // AI Assistant workspace handles prompts cleanly with provenance badge
+    await page.goto("/#/assistant");
+    await expect(page.getByRole("heading", { name: /AI Chess Assistant/i })).toBeVisible();
+    await page.getByRole("button", { name: /Opening tips/i }).click();
+    await expect(page.locator(".assistant-bubble.assistant-assistant").last()).toBeVisible();
+    await expect(page.locator(".assistant-badge").last()).toContainText(/Deterministic/i);
+
+    // History & Progress Analytics renders honest empty state without fabricated charts
+    await page.goto("/#/history");
+    await expect(page.getByRole("heading", { name: /Game History & Progress Analytics/i })).toBeVisible();
+    await expect(page.getByText(/zero fabricated statistics/i)).toBeVisible();
+
+    // Mobile responsive AppShell menu toggles cleanly without horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/assistant");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 4
+    );
+    expect(overflow).toBe(false);
+    await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
+    await expect(page.getByRole("link", { name: /History & Stats/i })).toBeVisible();
+  });
 });

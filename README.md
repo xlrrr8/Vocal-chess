@@ -1,8 +1,8 @@
-# Vocal Chess 2.0
+# Vocal Chess 3.0
 
-**Live Public Demo (Option A — Offline-First, \$0):** [https://vocal-chess.pages.dev](https://vocal-chess.pages.dev) *(Stockfish 19.0.2 WASM, all 4 modes, deterministic agents, learning profile, practice drills, and Browser Web Speech; remote AI disabled so zero cloud API quota is exposed.)*
+**Production V2 (`main`, ₹0):** [https://vocal-chess.pages.dev](https://vocal-chess.pages.dev) · **V3 Preview (`vocal-chess-v3`, ₹0):** [https://vocal-chess-v3.vocal-chess.pages.dev](https://vocal-chess-v3.vocal-chess.pages.dev) *(Stockfish 19.0.2 WASM, all 4 modes, Supabase Auth + RLS cloud sync, installable PWA, transactional atomic AI quota guard, deterministic + hybrid agentic coaching; `PUBLIC_AI_ENABLED=false` and `ADMIN_ONLY_AI=true` by default so zero cloud API quota is exposed.)*
 
-An accessible, voice-first chess platform powered by **Stockfish 19.0.2 WASM**, a **3-tier speech pipeline** (offline Vosk, Browser Web Speech, and hardened Groq Whisper proxy), and a **reusable, tool-grounded Agentic AI architecture** — designed and verified for **\$0 initial expenditure**.
+An accessible, voice-first chess platform powered by **Stockfish 19.0.2 WASM**, a **3-tier speech pipeline** (offline Vosk, Browser Web Speech, and hardened Groq Whisper proxy), **Supabase Free-Tier Auth/PostgreSQL with Row Level Security**, an **installable offline-first PWA**, and a **reusable, tool-grounded Agentic AI architecture** — designed and verified for **₹0 initial expenditure**.
 
 ---
 
@@ -10,22 +10,27 @@ An accessible, voice-first chess platform powered by **Stockfish 19.0.2 WASM**, 
 
 - **4 Accessibility-First Game Modes:** Visually Impaired, Physically Disabled (hands-free), Beginner (coach + legal highlights), and Normal.
 - **Strong Local Chess Intelligence:** Pinned **Stockfish 19.0.2 Lite Single-Threaded WASM** (`~1.8 MB`, GPL-3.0, zero COOP/COEP headers) in an isolated Web Worker with Minimax Worker + Sync fallbacks, MultiPV candidate comparison, and honest **Average Centipawn Loss (ACPL)** analysis (no invented accuracy percentages).
-- **Reusable Agentic AI Core:** Domain-agnostic `src/agents/core/` (orchestrator, registries, memory, bounded collaboration, prompt guard, hybrid model service) separated cleanly from chess-specific agents, 7 read-only tools, and fact verification.
-- **Personalized Local-First Learning:** Versioned `localStorage` `LearningProfile` connected directly to `coaching-agent` via a restricted, privacy-minimized `get_learning_summary` tool — plus a practice generator built from real analyzed mistakes.
-- **Security Hardened:** Server-side `GROQ_API_KEY` isolation behind `api/server.cjs`, upload validation (size, MIME, magic bytes), per-IP rate limiting, prompt-injection scrubbing, and **0** `npm audit` vulnerabilities.
-- **Verified Quality:** **87/87 automated tests passing** (unit, live Stockfish WASM, live Express/Vosk integration, Cloudflare Pages edge adapter tests, and 6 real Chromium Playwright E2E tests).
+- **Vocal Chess 3.0 Account Platform:** Supabase Free-Tier Auth + PostgreSQL (`11` RLS-protected tables + transactional atomic quota migration `002_atomic_ai_quota.sql`), PBKDF2-SHA256 local fallback mode, RBAC (`guest` / `user` / `coach` / `admin`), idempotent guest-to-account migration, owner-isolated offline sync queue, account-scoped AI memory, **Export My Data (JSON)**, and `ConfirmDialog`-protected data clearing.
+- **Professional Workspace UI & Installable PWA:** Responsive `AppShell` sidebar linking Home, Play Modes, Dashboard, dedicated **AI Chess Assistant** (`/#/assistant`), **History & Real-Data Analytics** (`/#/history`), and Admin Console (`/#/admin` with live AI quota monitor). Includes raster PNG icons (`192×192`, `512×512`, `180×180`), `manifest.webmanifest`, and safe `sw.js` (`vocal-chess-v3-static-2`, never caching `/api/`, `/auth/`, or `/rest/`).
+- **Reusable Agentic AI Core:** Domain-agnostic `src/agents/core/` (orchestrator, registries, memory, bounded collaboration, prompt guard, hybrid model service) separated cleanly from chess-specific agents, 7 read-only tools, greeting/off-topic separation, and fact verification.
+- **Security Hardened:** Server-side `GROQ_API_KEY` isolation behind `api/server.cjs` and Cloudflare Pages Functions (`functions/api/*`), transactional PostgreSQL RPC quota leases (`pg_advisory_xact_lock`, `5/hr`, `10/day`, `80/day` global, `3 RPM`/IP), `ADMIN_ONLY_AI=true` + `PUBLIC_AI_ENABLED=false` kill switch, and **0** secret leaks.
+- **Verified Quality:** **147/147 verified checks passing** (`108` Node unit/security/quota/hybrid/PWA/integration across 13 suites + `5` live Supabase Auth/RLS tests + `8` real Chromium Playwright E2E tests + `23` live authenticated two-account Supabase security tests + `3` live Preview admin-only Groq smoke tests on `openai/gpt-oss-20b`). See [RELEASE_AND_ROLLBACK_PLAN.md](RELEASE_AND_ROLLBACK_PLAN.md) for promotion, `<60s` rollback, and org-wide free-tier budget details.
 
 ---
 
-## Screenshots
+## Screenshots (Actual Application Captures)
 
-| Home Page | Accessible Modes |
+| AI Chess Assistant (`/#/assistant`) | History & Analytics (`/#/history`) |
 |---|---|
-| ![Vocal Chess 2.0 Home Page](docs/screenshots/home.png) | ![Choose Your Mode](docs/screenshots/modes.png) |
+| ![Vocal Chess 3.0 AI Chess Assistant](docs/screenshots/v3-assistant.png) | ![Vocal Chess 3.0 History and Analytics](docs/screenshots/v3-history.png) |
 
-| Beginner Mode (Stockfish WASM + Agent Coach) | Mobile Responsive (`390×844`) |
+| Account Auth (`/#/auth`, Supabase) | Mobile AppShell (`390×844`) |
 |---|---|
-| ![Beginner Mode with Stockfish WASM and Chess Coach](docs/screenshots/beginner-game.png) | ![Mobile Responsive Layout](docs/screenshots/mobile.png) |
+| ![Vocal Chess 3.0 Auth Page](docs/screenshots/v3-auth.png) | ![Vocal Chess 3.0 Mobile Assistant](docs/screenshots/v3-mobile-assistant.png) |
+
+| Home Page | Beginner Mode (Stockfish WASM + Coach) |
+|---|---|
+| ![Vocal Chess Home Page](docs/screenshots/home.png) | ![Beginner Mode with Stockfish WASM and Chess Coach](docs/screenshots/beginner-game.png) |
 
 ---
 

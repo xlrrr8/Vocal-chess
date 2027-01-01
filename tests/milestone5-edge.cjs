@@ -32,6 +32,7 @@ function compileFn(relPath) {
 }
 
 compileFn("functions/api/_shared.ts");
+const quotaGuard = require(compileFn("functions/api/_authAndQuota.ts"));
 const healthFn = require(compileFn("functions/api/health.ts"));
 const coachFn = require(compileFn("functions/api/coach.ts"));
 const transcribeFn = require(compileFn("functions/api/transcribe.ts"));
@@ -93,7 +94,7 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
         headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.1.1.2" },
         body: JSON.stringify({ task: "explain", userInput: "x".repeat(9000), groundedFacts: ["e4"] }),
       }),
-      env: { GROQ_API_KEY: "mock-only" },
+      env: { GROQ_API_KEY: "mock-only", REQUIRE_AUTH_FOR_COACH: "false" },
     });
     assert.equal(bigRes.status, 413);
 
@@ -103,7 +104,7 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
         headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.1.1.3" },
         body: JSON.stringify({ task: "hack", groundedFacts: ["e4"] }),
       }),
-      env: { GROQ_API_KEY: "mock-only" },
+      env: { GROQ_API_KEY: "mock-only", REQUIRE_AUTH_FOR_COACH: "false" },
     });
     assert.equal(badTask.status, 400);
 
@@ -123,7 +124,7 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
           headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.1.1.4" },
           body: JSON.stringify({ task: "explain", userInput: "Why e4?", groundedFacts: ["e4 claims the center."], allowedMoves: ["e4"] }),
         }),
-        env: { GROQ_API_KEY: "mock-only", COACH_DAILY_LIMIT: "10" },
+        env: { GROQ_API_KEY: "mock-only", COACH_DAILY_LIMIT: "10", REQUIRE_AUTH_FOR_COACH: "false" },
       });
       assert.equal(okRes.status, 200);
       const okData = await okRes.json();
@@ -145,7 +146,7 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
           headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.1.1.5" },
           body: JSON.stringify({ task: "explain", groundedFacts: ["e4 claims the center."] }),
         }),
-        env: { GROQ_API_KEY: "mock-only", COACH_DAILY_LIMIT: "10" },
+        env: { GROQ_API_KEY: "mock-only", COACH_DAILY_LIMIT: "10", REQUIRE_AUTH_FOR_COACH: "false" },
       });
       assert.equal(unsafeRes.status, 502);
     } finally {
@@ -154,12 +155,14 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
   });
 
   it("enforces /api/coach daily budget exhaustion cleanly (429)", async () => {
+    quotaGuard._resetQuotaStateForTests();
     const origFetch = global.fetch;
     try {
       const store = new Map();
       const env = {
         GROQ_API_KEY: "mock-only",
         COACH_DAILY_LIMIT: "1",
+        REQUIRE_AUTH_FOR_COACH: "false",
         USAGE_KV: {
           get: async (k) => store.get(k) ?? null,
           put: async (k, v) => { store.set(k, v); },
@@ -191,7 +194,7 @@ describe("Cloudflare Pages Functions — Security & Contracts", () => {
       });
       assert.equal(r2.status, 429);
       const body2 = await r2.json();
-      assert.equal(body2.code, "DAILY_BUDGET");
+      assert.equal(body2.code, "GLOBAL_DAILY_LIMIT");
     } finally {
       global.fetch = origFetch;
     }

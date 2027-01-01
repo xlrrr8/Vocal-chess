@@ -11,6 +11,9 @@ interface LearningPracticePanelProps {
   intelligenceMode?: IntelligenceMode;
   providerStatus?: ModelProviderStatus;
   isAgentBusy?: boolean;
+  syncStatusLabel?: string;
+  developerMode?: boolean;
+  onToggleDeveloperMode?: (enabled: boolean) => void;
   onToggleIntelligenceMode?: (mode: IntelligenceMode) => void;
   onCancelAgent?: () => void;
   onToggleEnabled: (enabled: boolean) => void;
@@ -25,6 +28,9 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
   intelligenceMode = "offline",
   providerStatus,
   isAgentBusy = false,
+  syncStatusLabel = "Local browser storage (Sign in for cloud sync)",
+  developerMode = false,
+  onToggleDeveloperMode,
   onToggleIntelligenceMode,
   onCancelAgent,
   onToggleEnabled,
@@ -80,6 +86,9 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
         )}
       </div>
       <p className="pgn-status" role="status">{summarizeLearningProfile(profile)}</p>
+      <p className="analysis-note" style={{ marginTop: 4 }}>
+        Storage: <strong>{syncStatusLabel}</strong>
+      </p>
       <div className="coach-settings" style={{ marginTop: 8 }}>
         <label>
           <input
@@ -87,7 +96,7 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
             checked={profile.enabled}
             onChange={(e) => onToggleEnabled(e.target.checked)}
           />
-          Save local learning history
+          Track learning progress
         </label>
         {onToggleIntelligenceMode && (
           <label>
@@ -96,13 +105,23 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
               checked={intelligenceMode === "hybrid"}
               onChange={(e) => onToggleIntelligenceMode(e.target.checked ? "hybrid" : "offline")}
             />
-            Optional online AI phrasing (uses verified facts only)
+            Optional online AI phrasing (verified accounts &amp; facts only)
+          </label>
+        )}
+        {onToggleDeveloperMode && (
+          <label>
+            <input
+              type="checkbox"
+              checked={developerMode}
+              onChange={(e) => onToggleDeveloperMode(e.target.checked)}
+            />
+            Developer mode (show raw speech parser debug)
           </label>
         )}
       </div>
       {providerStatus && (
         <p className="analysis-note" role="status">
-          AI Coach: <strong>{intelligenceMode === "offline" ? "Offline · Deterministic" : providerStatus.available ? `Hybrid · ${providerStatus.label}` : "Hybrid · Offline Fallback"}</strong>
+          AI Coach: <strong>{intelligenceMode === "offline" ? "Offline · Deterministic" : providerStatus.available ? `Hybrid · ${providerStatus.label}` : /kill switch|disabled/i.test(providerStatus.lastError || "") ? "Online AI Disabled (Safe)" : /sign in/i.test(providerStatus.lastError || "") ? "Sign in for Online AI" : "Offline Fallback"}</strong>
           {providerStatus.lastError && intelligenceMode === "hybrid" ? ` (${providerStatus.lastError})` : ""}
         </p>
       )}

@@ -46,18 +46,35 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
     const decision = confirmation(input);
     if (decision) return { kind: "confirmation", decision };
 
+    // 1b. Greetings, wake words, gratitude & unrelated chatter (NEVER pass to chess move parser!)
+    if (
+      /^(?:hey google|ok google|okay google|hey siri|hi siri|alexa|hey alexa|cortana|hello|hi|hey|yo|hiya|greetings|good (?:morning|afternoon|evening|night)|how are you(?: doing)?|who are you|what is your name|thanks|thank you(?: so much)?|cheers|got it|nice|cool|awesome|great|sounds good|ok thanks|okay thanks)$/.test(
+        text
+      ) ||
+      /^(?:hey|ok|okay)\s+(?:google|siri|alexa|assistant|computer)\b/.test(text)
+    ) {
+      return { kind: "greeting" };
+    }
+    if (
+      /\b(?:weather|temperature|rain|forecast|news|headline|stock price|bitcoin|crypto|cricket|football|score of|movie|song|play music|spotify|youtube|alarm|timer|reminder|email|whatsapp|message|joke|story|recipe|capital of|who won|what time|today'?s date)\b/.test(
+        text
+      )
+    ) {
+      return { kind: "off_topic", raw: input };
+    }
+
     // 2. Exact game/navigation controls
     const control = parseControl(input);
     if (control) return { kind: "control", action: control };
 
     // 3. Contextual follow-ups (never treated as game-modifying moves)
-    if (/^(?:why|why is that|why that|why that move|why so|reason)$/.test(text)) {
+    if (/^(?:why|why is that|why that|why that move|why so|why did (?:that|it|you) (?:happen|play that|do that)|reason|how come)$/.test(text)) {
       return { kind: "followup_why" };
     }
-    if (/^(?:explain (?:that |it )?again|repeat (?:that|your answer|explanation)|say (?:that |it )?again|what did you say)$/.test(text)) {
+    if (/^(?:explain (?:that |it )?again|repeat (?:that|your answer|explanation|please)|say (?:that |it )?again|what did you say|come again|pardon)$/.test(text)) {
       return { kind: "followup_repeat" };
     }
-    if (/^(?:explain (?:it |that )?(?:more )?simply|simpler|in simple words|simple version|eli5|for a beginner|make it simpler)$/.test(text)) {
+    if (/^(?:explain (?:it |that )?(?:more )?simply|simpler|in simple words|simple version|eli5|for a beginner|make it simpler|break (?:it|that) down|easy explanation)$/.test(text)) {
       return { kind: "followup_simpler" };
     }
 
@@ -101,28 +118,36 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
       return { kind: "piece_status", piece: PIECE_WORDS[pieceMatch[1]] };
     }
 
-    // 5. Previous / player's previous move questions
-    if (/^(?:what happened (?:in|on|with) my (?:last|previous) move|explain my (?:last|previous) move|my (?:last|previous) move)$/.test(text)) {
+    // 5. Previous / player's previous move questions (including natural incomplete forms like "explain last")
+    if (
+      /^(?:what happened (?:in|on|with) my (?:last|previous)(?: move)?|explain my (?:last|previous)(?: move)?|my (?:last|previous)(?: move)?|why did i play that|how was my (?:last|previous)(?: move)?)$/.test(
+        text
+      )
+    ) {
       return { kind: "previous_move", target: "player_last" };
     }
-    if (/^(?:explain (?:the )?(?:last|previous) move|what happened (?:in|on) the last move|why this move|explain move)$/.test(text)) {
+    if (
+      /^(?:explain (?:the |that )?(?:last|previous|latest|recent)(?: move)?|what happened (?:in|on|with)?(?: the)? (?:last|previous)(?: move)?|why this move|why that|explain move|explain that|what was (?:that|the last(?: move)?)|tell me about (?:the )?(?:last|previous)(?: move)?)$/.test(
+        text
+      )
+    ) {
       return { kind: "previous_move", target: "last" };
     }
 
     // 6. Analysis, threats, better-move & summary queries
-    if (/^(?:compare moves|compare top moves|candidate moves|why is .* better|top moves|show alternatives)$/.test(text)) {
+    if (/^(?:compare moves|compare top moves|candidate moves|why is .* better|top moves|show alternatives|alternatives)$/.test(text)) {
       return { kind: "compare_moves" };
     }
-    if (/^(?:is there a better move|better move|any better move|what would be better|could i do better|did i miss a better move)$/.test(text)) {
+    if (/^(?:is there a better move|better move|any better move|what would be better|could i do better|did i miss a better move|what next|what'?s next|what should i play next|best move)$/.test(text)) {
       return { kind: "better_move" };
     }
-    if (/^(?:any threats|threats|what are the threats|am i hanging anything|hanging pieces|tactics here|check threats|scan threats|what is threatened|find tactics)$/.test(text)) {
+    if (/^(?:any threats|threats|what are the threats|am i hanging anything|hanging pieces|tactics here|check threats|scan threats|what is threatened|find tactics|any danger|am i safe|is anything hanging)$/.test(text)) {
       return { kind: "analysis_threats" };
     }
-    if (/^(?:evaluate|eval|evaluate position|evaluation|who is winning|how am i doing|who is better|score|position evaluation)$/.test(text)) {
+    if (/^(?:evaluate|eval|evaluate position|evaluation|who is winning|how am i doing|who is better|score|position evaluation|who has the advantage)$/.test(text)) {
       return { kind: "analysis_eval" };
     }
-    if (/^(?:summary|position summary|check my position|analyze my position|analyse my position|overview)$/.test(text)) {
+    if (/^(?:summary|position summary|check my position|analyze my position|analyse my position|overview|how is the board|read position)$/.test(text)) {
       return { kind: "position_summary" };
     }
 

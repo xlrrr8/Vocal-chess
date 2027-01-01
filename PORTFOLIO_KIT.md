@@ -1,4 +1,4 @@
-# Vocal Chess 2.0 — Recruiter Portfolio Kit
+# Vocal Chess 3.0 — Recruiter Portfolio Kit
 
 This document provides ready-to-use portfolio materials derived strictly from verified implementation and test results.
 
@@ -6,11 +6,11 @@ This document provides ready-to-use portfolio materials derived strictly from ve
 
 ## 1. Concise Resume Project Description
 
-> **Vocal Chess 2.0** — *React, TypeScript, Vite, Stockfish 19.0.2 WASM, Python (Vosk), Express 5, Cloudflare Pages Functions, Playwright*
-> - Architected an accessible, voice-first chess platform across 4 game modes (Visually Impaired, Physically Disabled, Beginner, Normal) for **\$0 expenditure** using local Stockfish 19.0.2 Lite Single-Threaded WASM (Web Worker + Minimax fallbacks) and honest Average Centipawn Loss (ACPL) post-game analysis.
-> - Engineered a **3-tier speech pipeline** (offline Vosk WebSocket server, Browser Web Speech, hardened Groq Whisper proxy) with adaptive VAD, `85 Hz` high-pass filtering, TTS echo/deadlock protection, and legal-move-constrained NLP disambiguation.
-> - Designed a **reusable, domain-agnostic Agentic AI core** (`orchestrator`, `registries`, `memory`, `bounded collaboration`, `prompt guard`, `hybrid model router`) powering 4 tool-grounded chess agents, 7 read-only tools, and personalized mistake-driven practice exercises.
-> - Hardened server and Cloudflare Pages edge proxies (`/api/transcribe`, `/api/coach`) with secret isolation, magic-byte upload checks, rate/daily budgets, and prompt-injection filtering; verified with **87/87 automated tests** (unit, Stockfish WASM, live Express/Vosk integration, edge proxy tests, and real Chromium Playwright E2E) and **0** `npm audit` vulnerabilities.
+> **Vocal Chess 3.0** — *React 18, TypeScript, Vite, Stockfish 19.0.2 WASM, Supabase (PostgreSQL + RLS), Cloudflare Pages Functions, Python (Vosk), Playwright*
+> - Architected an accessible, voice-first chess platform across 4 game modes (Visually Impaired, Physically Disabled, Beginner, Normal) and an installable offline-first PWA (`sw.js`, raster PNG icons) for **₹0 expenditure**, using local Stockfish 19.0.2 Lite Single-Threaded WASM (Web Worker + Minimax fallbacks) and honest Average Centipawn Loss (ACPL) post-game analysis.
+> - Engineered a **3-tier speech pipeline** (offline Vosk WebSocket server, Browser Web Speech, hardened Groq Whisper proxy) with adaptive VAD, `85 Hz` high-pass filtering, TTS echo/deadlock protection, greeting/off-topic separation, and legal-move-constrained NLP disambiguation.
+> - Built a **reusable full-stack account & Agentic AI platform** (`Auth`, `RBAC`, `RLS` across 11 tables, idempotent guest-to-account migration, owner-isolated offline sync queue, account-scoped AI memory, dedicated AI Assistant & real-data History Analytics workspaces, and Admin Console).
+> - Implemented **transactional, globally atomic AI quota enforcement** via Supabase PostgreSQL RPC (`pg_advisory_xact_lock`, zero caller-overridable policy args, `set search_path = ''`, `email_confirmed_at` check, `5/hr`, `10/day`, `80/day` global, `3 RPM`/IP), Preview-only encrypted secrets, server-side `ADMIN_ONLY_AI=true`, and prompt-injection filtering; verified with **147/147 checks** (`108` Node + `5` Supabase + `8` Chromium E2E + `23` live two-account security + `3` live Preview Groq smoke tests on `openai/gpt-oss-20b`).
 
 ---
 
@@ -47,7 +47,7 @@ This document provides ready-to-use portfolio materials derived strictly from ve
 *A:* A naive regex turning `"to"` into `"2"` corrupted commands like `"e to e5"` into `"e2 e5"`. I implemented context-aware normalization that preserves `"to"` as a preposition in `<file> to <square>` and `"from <file> to <square>"`, while still recovering spoken rank `"2"` when unambiguous (e.g., `"pawn to e to"`, `"e to to e4"`). Regression tests in `tests/run-tests.cjs` lock this behavior down.
 
 **Q5: How do you handle secret security and abuse protection on a free-tier public deployment?**  
-*A:* Keys never enter `src/`, `VITE_*`, or browser bundles. Both `api/server.cjs` and Cloudflare Pages Functions (`functions/api/*.ts`) enforce origin allowlists, body limits (`8 KB` JSON / `4 MB` audio), MIME + magic-byte verification, prompt-injection/PII scrubbing, per-IP sliding-window limits, and conservative UTC daily budgets (`80 RPD` against Groq's `100 RPD` free tier), with graceful `429`/`503` offline fallback. During the final release audit, we also identified a rotated historical `gsk_` string on the stale `origin/gh-pages` branch (`e125c61`, **not** an ancestor of `main` or `vocal-chess-v2`) and flagged it for revocation and branch deletion before public promotion.
+*A:* Keys never enter `src/`, `VITE_*`, or browser bundles. Production holds **0** secrets (`PUBLIC_AI_ENABLED="false"`). Preview-only secrets are scoped via Cloudflare Pages `deployment_configs.preview.env_vars` (`secret_text`), gated by Supabase JWT + `email_confirmed_at` + server-side `user_roles.role='admin'`, and backed by a zero-parameter PostgreSQL `SECURITY DEFINER` RPC (`set search_path = ''`, locked `public.ai_quota_policy` singleton, `pg_advisory_xact_lock`, fixed UTC windows). Unsafe model responses (`HTTP 502` on prompt injection, `leakedKeyPattern=false`) fall back silently in `hybridIntelligence.ts` to deterministic verified chess explanations. During live rollout we also caught and fixed a classic PostgreSQL bug (`pg_catalog.greatest` → SQL keyword `greatest`, `ERROR 42883`) and eliminated a 6-arg caller-override vulnerability before production release.
 
 ---
 

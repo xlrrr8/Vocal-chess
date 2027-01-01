@@ -23,12 +23,12 @@ export const COACH_HELP = "Say give me a hint, explain last move, opening tips, 
 
 export function parseCoach(input: string): CoachCommand | null {
   const t = input.toLowerCase().replace(/[.,?!]/g, "").replace(/\s+/g, " ").trim();
-  if (/^(hint|give me a hint|show hint|show me a hint|suggest a move|what should i do|what should i play|recommend a move|help me find a move)$/.test(t)) return { kind: "hint" };
+  if (/^(hint|give me a hint|show hint|show me a hint|suggest a move|what should i do|what should i play|what next|whats next|recommend a move|help me find a move|any tip|give me a tip)$/.test(t)) return { kind: "hint" };
   if (/^(hide hint|clear hint)$/.test(t)) return { kind: "hide" };
   if (/^(hints on|enable hints|hints off|disable hints)$/.test(t)) return { kind: "hints", enabled: /on$|^enable/.test(t) };
   const difficulty = t.match(/^(?:(?:set|choose) )?(?:difficulty )?(easy|medium|hard|expert)(?: difficulty)?$/);
   if (difficulty) return { kind: "difficulty", difficulty: difficulty[1] as Difficulty };
-  if (/^(explain last move|explain the last move|why this move|explain move)$/.test(t)) return { kind: "last" };
+  if (/^(explain (?:the |that )?(?:last|previous|latest)(?: move)?|last move|previous move|why this move|explain move|explain that)$/.test(t)) return { kind: "last" };
   if (/^(opening tips|opening principles|how to start|how should i start|how to open)$/.test(t)) return { kind: "opening" };
   if (/^(what is castling|explain castling|how to castle|how do i castle)$/.test(t)) return { kind: "castle" };
   if (/^(what is check|what is checkmate|explain checkmate|explain check)$/.test(t)) return { kind: "check" };

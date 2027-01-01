@@ -46,6 +46,8 @@ export type ChessIntent =
   | { kind: "followup_repeat" }
   | { kind: "followup_simpler" }
   | { kind: "position_summary" }
+  | { kind: "greeting" }
+  | { kind: "off_topic"; raw: string }
   | { kind: "unknown"; raw: string };
 
 export interface ThreatSummary {

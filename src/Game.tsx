@@ -9,6 +9,9 @@ import ChessBoard from "./ChessBoard";
 import ConfirmDialog from "./components/ConfirmDialog";
 import PromotionDialog from "./components/PromotionDialog";
 import type { PromotionPiece } from "./components/PromotionDialog";
+import { useAuth } from "./platform/auth/AuthContext";
+import { loadAccountMemory, recordAccountMemory, summarizeMemoryForAgent } from "./platform/memory/accountMemory";
+import { recordTelemetryEvent } from "./platform/admin/telemetry";
 import LearningPracticePanel from "./components/LearningPracticePanel";
 import {
   loadLearningProfile,
@@ -149,6 +152,22 @@ interface GameProps {
 
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
+  const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("vocal-chess.developer-mode") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleDeveloperMode = (enabled: boolean) => {
+    setDeveloperMode(enabled);
+    try {
+      window.localStorage.setItem("vocal-chess.developer-mode", String(enabled));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
   const handsFreeMode = mode === "physically-disabled";
   const beginnerMode = mode === "beginner";
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
@@ -232,7 +251,10 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     matchesAgentQuery,
     askAgent,
     clearAgentMemory,
-  } = useChessAgents(getEngine);
+  } = useChessAgents(getEngine, {
+    getAccessToken: () => (session?.mode === "supabase" ? session.accessToken : undefined),
+    getMemoryFacts: () => (isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 3) : []),
+  });
 
   const buildAgentSnapshot = (): ChessStateSnapshot => ({
     fen: gameRef.current.fen(),
@@ -571,7 +593,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
 
     let answer: string;
     if (!command) {
-      answer = "I can help with supported chess topics and the current board. " + COACH_HELP;
+      const lastSan = game.history().slice(-1)[0];
+      const turnColor = game.turn() === "w" ? "White" : "Black";
+      const softPrompts = lastSan
+        ? [
+            `I didn't quite catch that. Would you like me to explain ${lastSan}, check for threats, or suggest a move?`,
+            `Not sure I understood that one. Try asking "explain last", "what about my knight?", or "any threats?"`,
+          ]
+        : [
+            `I didn't catch that chess question. It's ${turnColor} to move — try asking for a hint or opening tip.`,
+            `Not sure about that one. Ask "chess rules", "opening tips", or say your first move like "e4".`,
+          ];
+      answer = softPrompts[coachMessages.length % softPrompts.length];
     } else if (command.kind === "hint") {
       if (!hintsEnabled) answer = "Suggested moves are off. Enable hints first.";
       else if (game.isGameOver()) answer = "The game is over. Start a new game to get a move hint.";
@@ -605,6 +638,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     try {
       const game = gameRef.current;
       if (handleControl(transcript)) return;
+
+      // Separate conversational greetings/wake words/off-topic speech from chess move parsing
+      // so background chatter like "hey Google" never triggers illegal-move errors or buzzers.
+      if (
+        /^(?:hey google|ok google|okay google|hey siri|hi siri|alexa|hey alexa|cortana|hello|hi|hey|good (?:morning|afternoon|evening)|thanks|thank you)\b/i.test(
+          transcript.trim()
+        ) &&
+        !/\b(?:pawn|knight|horse|bishop|rook|queen|king|castle|[a-h][1-8])\b/i.test(transcript)
+      ) {
+        askCoach(transcript, true);
+        return;
+      }
       if (matchesAgentQuery(transcript, buildAgentSnapshot())) {
         askCoach(transcript, true);
         return;
@@ -738,9 +783,18 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         // Alternative-only or conflicting interpretations require consent.
         requestClarification(primary, choices);
       } else {
-        setPipelineResult(primary);
-        playIllegalMoveSound();
-        speak("Please repeat.");
+        // Gentle, non-repetitive recovery — do not buzz harshly on unclear speech.
+        const looksLikeMoveAttempt =
+          /\b(?:pawn|knight|horse|bishop|rook|queen|king|castle|takes|capture|[a-h][1-8])\b/i.test(
+            transcript
+          );
+        if (looksLikeMoveAttempt) {
+          setPipelineResult(primary);
+          playIllegalMoveSound();
+          sayAssistance("I couldn't match a legal move from that. Try saying the piece and square, like knight to f3.");
+        } else {
+          sayAssistance("Didn't catch a chess command there. Say a move or ask \"explain last\" when ready.");
+        }
       }
     } catch (error) {
       console.error("Voice command error:", error);
@@ -941,6 +995,17 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       });
       setLearningProfile(updated);
       saveLearningProfile(updated);
+      if (isAuthenticated) {
+        const entry = {
+          topic: "Game Analysis",
+          summary: `Analyzed ${mode} game (${result.whiteCounts.blunder + result.blackCounts.blunder} total blunder(s), ${playerFirst ? `opening ${playerFirst}` : "custom opening"}).`,
+          sourceKind: "game_analysis" as const,
+        };
+        recordAccountMemory(user.id, entry);
+        void syncLearning(updated);
+        void syncMemory(entry);
+      }
+      recordTelemetryEvent("game_started", "info", `Game analyzed (${mode})`);
     }
     if (fromVoice || accessibleMode) {
       sayAssistance(
@@ -1406,7 +1471,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 <p className="assistance-output" role="status">{assistanceText || "Try saying: What is on E four?"}</p>
               </section>
             )}
-            {pipelineResult && (
+            {developerMode && pipelineResult && (
               <div className="pipeline-panel">
                 <div className="pipeline-step"><span className="label">Raw:</span> "{pipelineResult.rawTranscript}"</div>
                 <div className="pipeline-step"><span className="label">Norm:</span> "{pipelineResult.normalizedCommand}"</div>
@@ -1507,6 +1572,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               intelligenceMode={intelligenceMode}
               providerStatus={providerStatus}
               isAgentBusy={isAgentBusy}
+              syncStatusLabel={
+                !isAuthenticated
+                  ? "Local browser storage (Sign in for cloud sync)"
+                  : authBackend === "supabase"
+                    ? syncNotice || "Cloud Sync · Supabase"
+                    : "Local Account Storage"
+              }
+              developerMode={developerMode}
+              onToggleDeveloperMode={toggleDeveloperMode}
               onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
               onCancelAgent={cancelAgent}
               onToggleEnabled={(enabled) => {
@@ -1520,6 +1594,17 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 const next = recordExerciseCompleted(learningProfile, ex.id);
                 setLearningProfile(next);
                 saveLearningProfile(next);
+                if (isAuthenticated) {
+                  const entry = {
+                    topic: "Practice Completed",
+                    summary: `Solved ${ex.title} (${ex.category}).`,
+                    sourceKind: "practice" as const,
+                  };
+                  recordAccountMemory(user.id, entry);
+                  void syncLearning(next);
+                  void syncMemory(entry);
+                }
+                recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
               }}
             />
           </section>
