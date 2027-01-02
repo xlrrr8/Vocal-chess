@@ -741,7 +741,11 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               : intelligenceMode === "hybrid" && response.fallbackReason
                 ? ` [Offline fallback: ${response.fallbackReason}]`
                 : "";
-          const answer = `${response.text}${tag}`;
+          const factsLine =
+            response.provenance === "model-grounded" && response.verifiedFactsSummary
+              ? `\nVerified board facts (chess.js): ${response.verifiedFactsSummary}`
+              : "";
+          const answer = `${response.text}${factsLine}${tag}`;
           setCoachMessages((previous) => [...previous.slice(-19), { question: text, answer }]);
           if (voice) sayAssistance(response.spokenText || response.text);
         });

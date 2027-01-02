@@ -206,9 +206,87 @@ describe("ChessFactVerifier — Blocking False Defender, Attack & Open-File Clai
     const cfSrc = fs.readFileSync(path.join(REPO_ROOT, "functions/api/coach.ts"), "utf8");
 
     assert.match(assistantSrc, /AI guidance \(.*\) · Checked vs board facts/);
+    assert.match(assistantSrc, /Verified board facts \(chess\.js\):/);
     assert.match(gameSrc, /AI guidance \(.*\) · checked vs board facts/);
+    assert.match(gameSrc, /Verified board facts \(chess\.js\):/);
     assert.match(cfSrc, /reasoningTokens/);
     assert.match(cfSrc, /promptTokens/);
     assert.match(cfSrc, /retried:\s*!usedJsonFormat/);
+  });
+
+  it("REGRESSION (1. e4 c5): catches Unicode non-breaking hyphen 'open d\\u2011file', variants, and invented eval scores", async () => {
+    const sicilian = makeSnap("1. e4 c5");
+
+    // Exact live-review failing phrases (U+2011 non-breaking hyphen, U+2013 en-dash, spaces, etc.)
+    const badClaims = [
+      "Black can use the open d\u2011file to activate the queen.",
+      "Black can pressure the open d\u2013file.",
+      "Play along the open d file.",
+      "Control the open file d.",
+      "The d\u2011file is wide open right now.",
+      "The e file is clear for a rook.",
+      "Black's d-file is half-open right now.",
+      "The eval is +2.4 in White's favor.",
+      "Stockfish score is -1.8 here.",
+    ];
+    for (const claim of badClaims) {
+      const check = verifier.verify(fakeResponse(claim), sicilian);
+      assert.equal(check.valid, false, `Expected rejection for false claim: ${JSON.stringify(claim)}`);
+    }
+
+    // Negations and truthful claims must PASS cleanly
+    assert.equal(verifier.verify(fakeResponse("The d-file is not open because pawns stand on d2 and d7."), sicilian).valid, true);
+    assert.equal(verifier.verify(fakeResponse("White has no open files yet."), sicilian).valid, true);
+
+    // End-to-end enhanceWithOptionalModel rejects 'open d\u2011file' and returns deterministic fallback
+    const badSicilianModel = {
+      id: "mock-groq-sicilian",
+      label: "Mock Groq",
+      locality: "remote-proxy",
+      capabilities: { structuredJson: true, intentClassification: true, groundedNarration: true, maxContextChars: 2000 },
+      isAvailable: async () => true,
+      getStatus: () => ({ id: "mock-groq-sicilian", label: "Mock Groq", locality: "remote-proxy", available: true, enabled: true, cooldownSeconds: 0, remainingToday: 78 }),
+      generate: async () => ({
+        ok: true,
+        text: "Black can use the open d\u2011file right away.",
+        modelId: "openai/gpt-oss-20b",
+        locality: "remote-proxy",
+        latencyMs: 280,
+      }),
+    };
+    const hybrid = new HybridModelService(badSicilianModel);
+    hybrid.setMode("hybrid");
+    const res = await enhanceWithOptionalModel({
+      service: hybrid,
+      baseResponse: fakeResponse("Safe deterministic Sicilian reply.", ["Open files (no pawns): none."]),
+      userInput: "What is Black's plan?",
+      state: sicilian,
+    });
+    assert.equal(res.provenance, "deterministic");
+    assert.equal(res.text, "Safe deterministic Sicilian reply.");
+    assert.match(res.fallbackReason || "", /d-file/i);
+
+    // Valid model guidance returns separated verifiedFactsSummary
+    const goodModel = {
+      ...badSicilianModel,
+      generate: async () => ({
+        ok: true,
+        text: "Develop your minor pieces and fight for central control before castling.",
+        modelId: "openai/gpt-oss-20b",
+        locality: "remote-proxy",
+        latencyMs: 240,
+      }),
+    };
+    const goodHybrid = new HybridModelService(goodModel);
+    goodHybrid.setMode("hybrid");
+    const goodRes = await enhanceWithOptionalModel({
+      service: goodHybrid,
+      baseResponse: fakeResponse("Base.", ["Open files (no pawns): none."]),
+      userInput: "What should White focus on?",
+      state: sicilian,
+    });
+    assert.equal(goodRes.provenance, "model-grounded");
+    assert.match(goodRes.verifiedFactsSummary || "", /Open files: none/);
+    assert.match(goodRes.verifiedFactsSummary || "", /White to move/);
   });
 });

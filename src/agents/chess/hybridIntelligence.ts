@@ -7,7 +7,7 @@ import { Chess } from "chess.js";
 import type { AgentResponse } from "../core/types";
 import type { HybridModelService } from "./../core/providers";
 import { buildMinimizedFacts, isOutputSafe } from "../core/promptGuard";
-import { buildStructuredFactsForPrompt, isHypotheticalQuery } from "./boardFacts";
+import { buildStructuredFactsForPrompt, computeExactBoardFacts, isHypotheticalQuery } from "./boardFacts";
 import { ChessFactVerifier } from "./factVerifier";
 import type { ChessStateSnapshot } from "./types";
 
@@ -15,8 +15,24 @@ export interface EnhancedResponse {
   text: string;
   provenance: "deterministic" | "model-grounded";
   modelId?: string;
+  verifiedFactsSummary?: string;
   fallbackReason?: string;
   cancelled?: boolean;
+}
+
+export function formatVerifiedFactsSummary(state: ChessStateSnapshot): string {
+  try {
+    const exact = computeExactBoardFacts(state);
+    const turn = exact.turn === "w" ? "White" : "Black";
+    const open = exact.openFiles.length ? exact.openFiles.join(", ") : "none";
+    const hang = exact.hangingSquares.length
+      ? exact.hangingSquares.map((h) => h.square).join(", ")
+      : "none";
+    const castle = exact.legalCastling.length ? exact.legalCastling.join("/") : "none";
+    return `${turn} to move · In check: ${exact.inCheck ? "yes" : "no"} · Open files: ${open} · Hanging: ${hang} · Legal castling: ${castle}`;
+  } catch {
+    return "";
+  }
 }
 
 const verifier = new ChessFactVerifier();
@@ -154,5 +170,6 @@ export async function enhanceWithOptionalModel(params: {
     text: result.text,
     provenance: "model-grounded",
     modelId: result.modelId,
+    verifiedFactsSummary: formatVerifiedFactsSummary(state),
   };
 }

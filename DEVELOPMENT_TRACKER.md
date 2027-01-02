@@ -328,6 +328,14 @@ packages/ (future extraction)
 - **Separated Provenance Labels & Real Token Usage (`src/agents/chess/hybridIntelligence.ts`, `functions/api/coach.ts`, `src/pages/AssistantPage.tsx`, `src/Game.tsx`):** Distinguished **`AI guidance (openai/gpt-oss-20b) · Checked vs board facts`** from **`Rule-based semantic · Verified board facts`**. Exposed Groq's real `usage` counts (`promptTokens`, `completionTokens`, `reasoningTokens`, `totalTokens`, `retried`) on `/api/coach` responses.
 - **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **22/22 Node suites PASS** (including new `tests/v4-grounding.cjs` `6/6` + updated `tests/v4-hybrid-e2e.cjs`), `npm run test:e2e` **9/9 Chromium E2E PASS**. Expenditure: **₹0**. Production `main` untouched (`publicAiEnabled: false`).
 
+---
+
+### Vocal Chess 4.0 — Final Reliability Fix: Unicode Hyphen Normalization & Separated Verified Facts *(Complete — Preview Deployed)*
+- **Exact Bug Reproduced (`1. e4 c5` + `open d\u2011file`):** `openai/gpt-oss-20b` emitted Unicode non-breaking hyphen **`U+2011` (`‑`)**, bypassing ASCII `-` regexes and allowing the false *"open d‑file"* claim despite pawns on `d2` and `d7`.
+- **Normalization & Stronger Deterministic Checks (`src/agents/chess/factVerifier.ts`):** Added `normalizeForFactCheck()` normalizing all Unicode hyphens/dashes/minus signs (`U+00AD`, `U+2010`–`U+2015`, `U+2212`, `U+FE58`, `U+FE63`, `U+FF0D`), curly quotes, NBSP, zero-width invisibles, and equivalent chess terms (`semi-open` / `half open`, `en prise`, `unguarded`, `un-defended`, `b–h file` with safe indefinite-article handling so `"open a file or diagonal"` is never misread as `a-file`). Also rejects fabricated numeric engine evals (e.g., `+2.4`, `-1.8`) when no Stockfish eval fact is supplied, and safely allows negations (*"the d-file is not open"*).
+- **Deterministic Facts Separated from AI Prose (`src/agents/chess/hybridIntelligence.ts`, `conversationService.ts`, `useChessAgents.ts`, `AssistantPage.tsx`, `Game.tsx`):** Every model-guided reply now carries an explicit, independently computed `Verified board facts (chess.js):` summary line (`turn`, `in check`, `open files`, `hanging`, `legal castling`) separate from the AI-generated strategic prose.
+- **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **22/22 Node suites PASS** (`tests/v4-grounding.cjs` `7/7`), `npm run test:e2e` **9/9 Chromium E2E PASS**. Expenditure: **₹0**. Production `main` untouched (`publicAiEnabled: false`).
+
 
 
 

@@ -8,6 +8,7 @@ import type { ChessStateSnapshot } from "../agents/chess/types";
 export interface AgentAskResult extends AgentResponse {
   provenance?: "deterministic" | "model-grounded";
   detailedProvenance?: "rule-based-semantic" | "rule-based-deterministic" | "model-grounded" | "clarification";
+  verifiedFactsSummary?: string;
   modelId?: string;
   fallbackReason?: string;
 }
@@ -103,6 +104,7 @@ export function useChessAgents(
           ...reply,
           provenance: reply.legacyProvenance,
           detailedProvenance: reply.provenance,
+          verifiedFactsSummary: reply.verifiedFactsSummary,
           modelId: reply.modelId,
           fallbackReason: reply.fallbackReason,
         };

@@ -14,6 +14,7 @@ interface ChatMsg {
   id: string;
   role: "user" | "assistant";
   text: string;
+  verifiedFacts?: string;
   badge?: string;
 }
 
@@ -127,6 +128,7 @@ const AssistantPage: React.FC = () => {
           id: `a_${Date.now()}`,
           role: "assistant",
           text: `${res.text}${memNote}`,
+          verifiedFacts: res.verifiedFactsSummary,
           badge: `${res.agentId} · ${methodLabel}${fallbackTag}`,
         },
       ]);
@@ -183,6 +185,11 @@ const AssistantPage: React.FC = () => {
           {messages.map((m) => (
             <div key={m.id} className={`assistant-bubble assistant-${m.role}`}>
               <p>{m.text}</p>
+              {m.verifiedFacts && (
+                <p className="analysis-note" style={{ marginTop: 6, marginBottom: 4, borderTop: "1px solid var(--ds-border)", paddingTop: 5 }}>
+                  <strong>Verified board facts (chess.js):</strong> {m.verifiedFacts}
+                </p>
+              )}
               {m.badge && <span className="assistant-badge">{m.badge}</span>}
             </div>
           ))}

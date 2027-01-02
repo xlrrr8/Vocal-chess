@@ -31,6 +31,7 @@ export interface ConversationReply extends AgentResponse {
   provenance: ProvenanceLabel;
   legacyProvenance: "deterministic" | "model-grounded";
   fallbackReason?: string;
+  verifiedFactsSummary?: string;
   usedTools: string[];
   modelId?: string;
 }
@@ -188,6 +189,7 @@ export class ChessConversationService {
         provenance: enhanced.provenance === "model-grounded" ? "model-grounded" : baseProvenance,
         legacyProvenance: enhanced.provenance,
         fallbackReason: enhanced.fallbackReason,
+        verifiedFactsSummary: enhanced.verifiedFactsSummary,
         modelId: enhanced.modelId,
         cancelled: Boolean(enhanced.cancelled),
         usedTools,
