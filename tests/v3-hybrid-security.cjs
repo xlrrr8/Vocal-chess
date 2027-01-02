@@ -59,6 +59,7 @@ for (const file of [
   "src/agents/core/modelProvider.ts",
   "src/agents/core/promptGuard.ts",
   "src/agents/core/providers.ts",
+  "src/agents/chess/boardFacts.ts",
   "src/agents/chess/factVerifier.ts",
   "src/agents/chess/hybridIntelligence.ts",
 ]) {

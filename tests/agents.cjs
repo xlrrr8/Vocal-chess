@@ -72,6 +72,7 @@ for (const file of [
   "src/agents/core/orchestrator.ts",
   "src/agents/chess/types.ts",
   "src/agents/chess/chessTools.ts",
+  "src/agents/chess/boardFacts.ts",
   "src/agents/chess/factVerifier.ts",
   "src/agents/chess/intentRouter.ts",
   "src/agents/chess/agents.ts",

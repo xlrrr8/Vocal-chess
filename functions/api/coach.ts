@@ -241,6 +241,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     const data = (await upstream.json()) as {
       choices?: Array<{ message?: { content?: string; reasoning?: string }; finish_reason?: string }>;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        total_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
     };
     const content = data?.choices?.[0]?.message?.content?.trim() || "";
     const finishReason = String(data?.choices?.[0]?.finish_reason || "");
@@ -297,12 +303,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
+    const usage = data?.usage
+      ? {
+          promptTokens: Number(data.usage.prompt_tokens ?? 0),
+          completionTokens: Number(data.usage.completion_tokens ?? 0),
+          reasoningTokens: Number(data.usage.completion_tokens_details?.reasoning_tokens ?? 0),
+          totalTokens: Number(data.usage.total_tokens ?? 0),
+          retried: !usedJsonFormat,
+        }
+      : { retried: !usedJsonFormat };
+
     return jsonResponse(
       {
         ok: true,
         mode: "model",
         model: chatModel,
         text,
+        usage,
         remainingUserDaily: lease.remainingUserDaily,
         remainingGlobalDaily: lease.remainingGlobalDaily,
         requestId,

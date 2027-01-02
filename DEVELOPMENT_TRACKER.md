@@ -320,6 +320,14 @@ packages/ (future extraction)
 - **Accurate Diagnostics (`src/agents/core/modelProvider.ts`, `providers.ts`, `LearningPracticePanel.tsx`, `AssistantPage.tsx`):** Added `lastOutcome` (`none` | `ok` | `error`), `lastModelId`, `lastHttpStatus`, `lastErrorCode`, and `lastLatencyMs` so a healthy `/api/health` proxy is never confused with verified model inference.
 - **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **21/21 Node suites PASS** (including new `tests/v4-hybrid-e2e.cjs` `4/4` and fixed `tests/v3-hybrid-security.cjs`), `npm run test:e2e` **9/9 Chromium E2E PASS**. Live authenticated admin `POST /api/coach` call requires user admin login (not executed without credentials in this session). Expenditure: **₹0**.
 
+---
+
+### Vocal Chess 4.0 — Final Factual Grounding, Geometry Verification & Token Usage Accounting *(Complete — Preview Deployed)*
+- **Exact Board Geometry (`src/agents/chess/boardFacts.ts`):** Pure, UI-independent deterministic helpers computing exact attackers, defenders (`game.attackers(sq, color)`), legal destinations, hanging pieces, open/half-open files, pins/skewers, legal castling, and `isHypotheticalQuery()`. Automatically prioritizes squares explicitly mentioned in the user's question (`buildStructuredFactsForPrompt`).
+- **Board-Claim Fact Verifier (`src/agents/chess/factVerifier.ts`):** Expanded beyond SAN tokens to deterministically reject false square-occupant claims, false defender/protector claims (*"bishop on c4 defends e4"*), false attacker claims (*"queen on h5 attacks f7"*), false undefended/hanging claims, and false open-file claims (*"the e-file is open"*). Accepts legal hypothetical moves (including flipped-turn checks for `"If you played Ng5..."`) while still rejecting illegal hypotheticals (`Qh5` blocked by knight on `f3`).
+- **Separated Provenance Labels & Real Token Usage (`src/agents/chess/hybridIntelligence.ts`, `functions/api/coach.ts`, `src/pages/AssistantPage.tsx`, `src/Game.tsx`):** Distinguished **`AI guidance (openai/gpt-oss-20b) · Checked vs board facts`** from **`Rule-based semantic · Verified board facts`**. Exposed Groq's real `usage` counts (`promptTokens`, `completionTokens`, `reasoningTokens`, `totalTokens`, `retried`) on `/api/coach` responses.
+- **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **22/22 Node suites PASS** (including new `tests/v4-grounding.cjs` `6/6` + updated `tests/v4-hybrid-e2e.cjs`), `npm run test:e2e` **9/9 Chromium E2E PASS**. Expenditure: **₹0**. Production `main` untouched (`publicAiEnabled: false`).
+
 
 
 

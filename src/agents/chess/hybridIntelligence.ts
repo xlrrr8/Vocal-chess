@@ -4,10 +4,10 @@
 // to deterministic explanations on any failure.
 
 import { Chess } from "chess.js";
-import { detectAllTactics } from "../../engine/tactics";
 import type { AgentResponse } from "../core/types";
 import type { HybridModelService } from "./../core/providers";
 import { buildMinimizedFacts, isOutputSafe } from "../core/promptGuard";
+import { buildStructuredFactsForPrompt, isHypotheticalQuery } from "./boardFacts";
 import { ChessFactVerifier } from "./factVerifier";
 import type { ChessStateSnapshot } from "./types";
 
@@ -40,24 +40,8 @@ export const COMPLEX_CONVERSATIONAL_INTENTS = new Set<string>([
   "better_move",
 ]);
 
-export function buildLiveBoardFactsForModel(state: ChessStateSnapshot): string[] {
-  const facts: string[] = [];
-  try {
-    const g = new Chess(state.fen);
-    const turn = g.turn() === "w" ? "White" : "Black";
-    facts.push(`FEN: ${state.fen}`);
-    facts.push(`Side to move: ${turn}; legal moves count: ${g.moves().length}; half-moves played: ${state.history.length}.`);
-    if (g.isCheckmate()) facts.push("Status: Checkmate.");
-    else if (g.isDraw()) facts.push("Status: Draw.");
-    else if (g.isCheck()) facts.push(`Status: ${turn} is currently in check.`);
-    const last = state.history[state.history.length - 1];
-    if (last) facts.push(`Last move played: ${last.color === "w" ? "White" : "Black"} ${last.san} (${last.from} to ${last.to}).`);
-    const tactics = detectAllTactics(state.fen);
-    for (const t of tactics.slice(0, 3)) facts.push(t.description);
-  } catch {
-    facts.push("Board position summary unavailable.");
-  }
-  return facts;
+export function buildLiveBoardFactsForModel(state: ChessStateSnapshot, userQuery = ""): string[] {
+  return buildStructuredFactsForPrompt(state, userQuery);
 }
 
 export function isComplexConversationalIntent(intentKind: string): boolean {
@@ -106,11 +90,11 @@ export async function enhanceWithOptionalModel(params: {
     if (!allowedMoves.includes(h.san)) allowedMoves.push(h.san);
   }
 
-  const baseFacts =
-    baseResponse.groundedFacts.length > 0
-      ? baseResponse.groundedFacts
-      : buildLiveBoardFactsForModel(state);
-  const facts = buildMinimizedFacts([...baseFacts, ...memoryFacts.slice(0, 3)], 12, 950);
+  const geometryFacts = buildStructuredFactsForPrompt(state, userInput);
+  const mergedFacts = [...geometryFacts, ...baseResponse.groundedFacts, ...memoryFacts.slice(0, 3)];
+  // Deduplicate while preserving deterministic geometry priority.
+  const uniqueFacts = Array.from(new Set(mergedFacts));
+  const facts = buildMinimizedFacts(uniqueFacts, 12, 1150);
   const result = await service.generate({
     task: "explain",
     systemPrompt: "Explain ONLY the provided verified chess facts in 1-3 concise plain sentences.",
@@ -146,14 +130,16 @@ export async function enhanceWithOptionalModel(params: {
     };
   }
 
-  // Verify all SAN move tokens claimed by the model against real legal/history/fact sets.
+  // Verify SAN move tokens AND board geometry claims (occupants, defenders, attackers, open files).
+  const allowHypothetical = isHypotheticalQuery(userInput);
   const check = verifier.verify(
     {
       ...baseResponse,
       text: result.text,
       groundedFacts: facts,
     },
-    state
+    state,
+    { allowHypothetical }
   );
 
   if (!check.valid) {

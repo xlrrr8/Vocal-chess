@@ -737,7 +737,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
           }
           const tag =
             response.provenance === "model-grounded"
-              ? ` [AI-phrased · ${response.modelId || "Groq"} · verified facts]`
+              ? ` [AI guidance (${response.modelId || "Groq"}) · checked vs board facts]`
               : intelligenceMode === "hybrid" && response.fallbackReason
                 ? ` [Offline fallback: ${response.fallbackReason}]`
                 : "";

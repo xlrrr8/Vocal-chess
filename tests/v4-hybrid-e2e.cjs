@@ -58,6 +58,7 @@ const files = [
   "src/agents/core/orchestrator.ts",
   "src/agents/chess/types.ts",
   "src/agents/chess/chessTools.ts",
+  "src/agents/chess/boardFacts.ts",
   "src/agents/chess/factVerifier.ts",
   "src/agents/chess/hybridIntelligence.ts",
   "src/agents/chess/semanticClassifier.ts",
@@ -153,7 +154,7 @@ describe("Vocal Chess 4.0 — Hybrid Model Fixes, Persistence & Diagnostics", ()
       snap
     );
     assert.ok(seenRequest, "Expected authorized model to be called for unknown chess question");
-    assert.ok(seenRequest.groundedFacts.some((f) => f.includes("Side to move: White")));
+    assert.ok(seenRequest.groundedFacts.some((f) => /Turn:\s*White|Side to move:\s*White/.test(f)));
     assert.equal(reply.mutatesState, false);
     assert.equal(reply.provenance, "model-grounded");
     assert.equal(reply.modelId, "openai/gpt-oss-20b");

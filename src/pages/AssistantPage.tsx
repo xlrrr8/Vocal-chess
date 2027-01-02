@@ -111,12 +111,12 @@ const AssistantPage: React.FC = () => {
       const memNote = mem.length && /practice|mistake/i.test(text) ? ` (Account memory: ${mem[0]})` : "";
       const methodLabel =
         res.provenance === "model-grounded"
-          ? `Model-grounded (${res.modelId || "Groq"})`
+          ? `AI guidance (${res.modelId || "Groq"}) · Checked vs board facts`
           : res.provenance === "clarification"
           ? "Clarification requested"
           : res.provenance === "rule-based-semantic"
-          ? "Rule-based semantic"
-          : "Rule-based deterministic";
+          ? "Rule-based semantic · Verified board facts"
+          : "Rule-based deterministic · Verified board facts";
       const fallbackTag =
         prefs.aiMode === "hybrid" && res.provenance !== "model-grounded" && res.fallbackReason
           ? ` · Fallback: ${res.fallbackReason}`
@@ -127,7 +127,7 @@ const AssistantPage: React.FC = () => {
           id: `a_${Date.now()}`,
           role: "assistant",
           text: `${res.text}${memNote}`,
-          badge: `${res.agentId} · ${methodLabel} · Verified facts${fallbackTag}`,
+          badge: `${res.agentId} · ${methodLabel}${fallbackTag}`,
         },
       ]);
     } finally {

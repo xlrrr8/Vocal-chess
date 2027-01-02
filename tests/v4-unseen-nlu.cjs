@@ -57,6 +57,7 @@ const files = [
   "src/agents/core/orchestrator.ts",
   "src/agents/chess/types.ts",
   "src/agents/chess/chessTools.ts",
+  "src/agents/chess/boardFacts.ts",
   "src/agents/chess/factVerifier.ts",
   "src/agents/chess/hybridIntelligence.ts",
   "src/agents/chess/semanticClassifier.ts",
