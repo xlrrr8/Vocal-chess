@@ -19,6 +19,10 @@ const ModeSelection: React.FC = () => {
       <h2 ref={titleRef} tabIndex={-1} className="sr-only">
         Available gameplay modes
       </h2>
+      <section className="v4-mode-card" style={{marginBottom: 16}}>
+        <h2>Online multiplayer</h2><p>Play with friends or find an opponent in Bullet, Blitz, Rapid and Classical games.</p>
+        <Link to="/online" className="ds-btn ds-btn-primary">Online Play →</Link>
+      </section>
       <div className="v4-modes-grid">
         {MODE_ORDER.map((mode, index) => {
           const config = GAME_MODES[mode];
@@ -53,3 +57,4 @@ const ModeSelection: React.FC = () => {
 };
 
 export default ModeSelection;
+

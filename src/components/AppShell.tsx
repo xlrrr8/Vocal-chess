@@ -19,6 +19,7 @@ interface AppShellProps {
 const NAV_ITEMS = [
   { to: "/", label: "Home", icon: "⌂" },
   { to: "/modes", label: "Play Modes", icon: "♟" },
+  { to: "/online", label: "Online Play", icon: "♞" },
   { to: "/dashboard", label: "Dashboard", icon: "◫" },
   { to: "/assistant", label: "AI Assistant", icon: "✦" },
   { to: "/history", label: "History & Stats", icon: "◴" },
@@ -59,7 +60,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
           </Link>
           <div>
             <strong>Vocal Chess</strong>
-            <span className="vc-version-pill">4.0</span>
+            <span className="vc-version-pill">5.0</span>
           </div>
           <button
             type="button"
@@ -74,7 +75,7 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
 
         <nav className="vc-nav-list">
           {NAV_ITEMS.map((item) => {
-            const active = pathname === item.to;
+            const active = pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to + "/"));
             return (
               <Link
                 key={item.to}
@@ -153,3 +154,4 @@ const AppShell: React.FC<AppShellProps> = ({ title, subtitle, hideHeader = false
 };
 
 export default AppShell;
+

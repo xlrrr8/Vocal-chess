@@ -112,7 +112,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void maybeRefresh();
     const onOnline = () => { void maybeRefresh(); };
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    // Long online chess games may outlast the original access token.
+    const refreshTimer = window.setInterval(() => {
+      if (session.refreshToken && session.expiresAt && Date.now() > session.expiresAt - 5 * 60_000) void maybeRefresh();
+    }, 60_000);
+    return () => { window.removeEventListener("online", onOnline); window.clearInterval(refreshTimer); };
   }, [supabaseClient, session?.user.id, session?.accessToken]);
 
   const login = useCallback(
@@ -333,3 +337,4 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   return ctx;
 }
+

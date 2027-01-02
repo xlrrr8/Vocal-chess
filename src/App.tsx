@@ -4,6 +4,7 @@ import HomePage from "./HomePage";
 import ModeSelection from "./ModeSelection";
 import Game from "./Game";
 import AuthPage from "./pages/AuthPage";
+import OnlinePage from "./pages/OnlinePage";
 import DashboardPage from "./pages/DashboardPage";
 import AdminPage from "./pages/AdminPage";
 import AssistantPage from "./pages/AssistantPage";
@@ -37,7 +38,7 @@ const VoiceRouter: React.FC = () => {
   const register = useCallback<RegisterHandler>((handler) => {
     gameHandler.current = handler;
   }, []);
-  const gamePage = /^\/game\/(?:visually-impaired|physically-disabled|beginner|normal)$/.test(location.pathname);
+  const gamePage = /^\/game\/(?:visually-impaired|physically-disabled|beginner|normal)$/.test(location.pathname) || /^\/online\/[0-9a-f]{16}$/.test(location.pathname);
   const prototypePage = location.pathname.startsWith("/prototypes");
 
   if (prototypePage) {
@@ -134,6 +135,8 @@ const VoiceRouter: React.FC = () => {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/modes" element={<ModeSelection />} />
+        <Route path="/online" element={<OnlinePage register={register} />} />
+        <Route path="/online/:code" element={<OnlinePage register={register} />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/history" element={<HistoryPage />} />
@@ -166,3 +169,4 @@ const App: React.FC = () => (
 );
 
 export default App;
+

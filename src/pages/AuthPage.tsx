@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../platform/auth/AuthContext";
 
 type AuthTab = "login" | "register" | "recover";
 
 const AuthPage: React.FC = () => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const requested = params.get("return") || "";
+  const returnTo = /^\/online(?:\/[0-9a-f]{16})?$/.test(requested) ? requested : "/dashboard";
   const { authBackend, isAuthenticated, user, login, register, recoverPassword, startGoogleOAuth } = useAuth();
   const [tab, setTab] = useState<AuthTab>("login");
   const [email, setEmail] = useState("");
@@ -26,14 +29,14 @@ const AuthPage: React.FC = () => {
       if (tab === "login") {
         const res = await login(email, password);
         if (res.ok) {
-          navigate("/dashboard");
+          navigate(returnTo);
         } else {
           setFeedback({ kind: "error", text: res.error || "Sign in failed." });
         }
       } else if (tab === "register") {
         const res = await register(email, password, displayName);
         if (res.ok) {
-          if (res.session) navigate("/dashboard");
+          if (res.session) navigate(returnTo);
           else setFeedback({ kind: "ok", text: res.message || "Account created. Verify your email." });
         } else {
           setFeedback({ kind: "error", text: res.error || "Registration failed." });
@@ -78,7 +81,7 @@ const AuthPage: React.FC = () => {
           {isAuthenticated && (
             <div className="saved-game-banner" role="status" style={{ marginBottom: 14 }}>
               <span>Signed in as <strong>{user.displayName}</strong> ({user.role}).</span>
-              <Link to="/dashboard" className="ghost-btn">Open Dashboard</Link>
+              <Link to={returnTo} className="ghost-btn">{returnTo === "/dashboard" ? "Open Dashboard" : "Return to online play"}</Link>
             </div>
           )}
 
@@ -174,3 +177,4 @@ const AuthPage: React.FC = () => {
 };
 
 export default AuthPage;
+

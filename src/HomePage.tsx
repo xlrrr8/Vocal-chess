@@ -6,14 +6,14 @@ import { GAME_MODES, MODE_ORDER } from "./gameModes";
 
 const HomePage: React.FC = () => {
   useEffect(() => {
-    document.title = "Vocal Chess 4.0 — 3D Accessible Voice & AI Chess";
+    document.title = "Vocal Chess 5.0 — 3D Accessible Voice & AI Chess";
   }, []);
 
   return (
     <AppShell title="Vocal Chess" hideHeader>
       <section className="v4-home-hero" aria-labelledby="v4-hero-title">
         <div>
-          <span className="v4-hero-eyebrow">Vocal Chess 4.0</span>
+          <span className="v4-hero-eyebrow">Vocal Chess 5.0</span>
           <h1 id="v4-hero-title" className="v4-hero-heading">
             Crafted 3D chess, built for your voice.
           </h1>
@@ -25,6 +25,7 @@ const HomePage: React.FC = () => {
             <Link to="/modes" className="ds-btn ds-btn-primary">
               Start Playing →
             </Link>
+            <Link to="/online" className="ds-btn ds-btn-secondary">Play Online</Link>
             <Link to="/game/beginner?view=3d" className="ds-btn ds-btn-secondary">
               Launch 3D Studio
             </Link>
@@ -84,7 +85,7 @@ const HomePage: React.FC = () => {
       </section>
 
       <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid var(--ds-border)", color: "var(--ds-text-muted)", fontSize: "0.82rem", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <span>Vocal Chess 4.0 · React 18 · TypeScript · Three.js / R3F · Stockfish 19 WASM · chess.js</span>
+        <span>Vocal Chess 5.0 · React 18 · TypeScript · Three.js / R3F · Stockfish 19 WASM · chess.js</span>
         <span>Zero paid APIs · Procedural CC0-clean original assets</span>
       </footer>
     </AppShell>
