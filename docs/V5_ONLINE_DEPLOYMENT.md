@@ -1,6 +1,6 @@
 # Vocal Chess V5: online multiplayer preview
 
-V4 and production stay unchanged. V5 adds separate online games alongside the four existing accessibility modes. No paid service or new npm dependency is required. The service is OFF unless explicitly configured.
+V4 and production stay unchanged. V5 adds separate online games alongside the four existing accessibility modes. No paid service or new npm dependency is required. The V5 Preview switch is enabled in Wrangler, but the service fails closed until the matching private signing secret is configured.
 
 ## Features
 - Friendly private rooms with random 16-character code, shareable link, authenticated read-only spectators.
@@ -18,7 +18,7 @@ V4 and production stay unchanged. V5 adds separate online games alongside the fo
    values(true,'REPLACE_LOCALLY_WITH_GENERATED_SECRET')
    on conflict(singleton) do update set signing_secret=excluded.signing_secret;
    ```
-4. In Cloudflare Pages project Settings → Variables and Secrets → **Preview only**, add the **same** value as encrypted `ONLINE_ROOM_SECRET` and variable `ONLINE_MULTIPLAYER_ENABLED=true`. Retain the existing Supabase URL/publishable key server bindings. The Vite build must also use the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for verified account login. Do not alter or add keys to Production; do not use service-role keys. Preview environment settings may be shared with V4, but V4 has no online endpoint.
+4. In Cloudflare Pages project Settings → Variables and Secrets → **Preview only**, add the **same** value as encrypted `ONLINE_ROOM_SECRET`. The V5 branch already sets `ONLINE_MULTIPLAYER_ENABLED=true` under `[env.preview.vars]` in `wrangler.toml`; the default and production values are `false`. Do not add a dashboard text variable when Wrangler manages variables. Retain the existing Supabase URL/publishable key server bindings. The Vite build must also use the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for verified account login. Do not alter or add keys to Production; do not use service-role keys. Preview environment settings may be shared with V4, but V4 has no online endpoint.
 5. Deploy the V5 **branch only** via your established Cloudflare Pages preview workflow. If using the CLI, explicitly specify `--branch=vocal-chess-v5-online`. Confirm Cloudflare bundled Pages Functions, not only static assets. Keep main and V4 untouched.
 6. Use two independent browsers/accounts on the V5 URL. Alice creates a private Rapid 10 room and copies its link. Bob signs in, opens it and joins. Move e2–e4 and e7–e5, verify clock/board on both, voice move and mobile view, reload both, make a promotion, test draw/resign/rematch, and create matching Quick Match queues on two accounts. Third verified account with link can watch but never move. Verify an unsigned direct RPC is refused, no authenticated session is rejected, and a wrong-turn move is rejected. Verify timeout and rating after the smoke test. Make sure production AI remains off and V4 still works. Do not announce online play as live until these checks pass.
 

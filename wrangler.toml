@@ -19,6 +19,7 @@ TRANSCRIBE_DAILY_LIMIT = "80"
 PUBLIC_AI_ENABLED = "false"
 REQUIRE_AUTH_FOR_COACH = "true"
 ADMIN_ONLY_AI = "true"
+ONLINE_MULTIPLAYER_ENABLED = "false"
 
 [env.production.vars]
 # Explicitly lock Production V2 (main) offline-first.
@@ -29,6 +30,7 @@ TRANSCRIBE_DAILY_LIMIT = "80"
 PUBLIC_AI_ENABLED = "false"
 REQUIRE_AUTH_FOR_COACH = "true"
 ADMIN_ONLY_AI = "true"
+ONLINE_MULTIPLAYER_ENABLED = "false"
 
 [env.preview.vars]
 # Controlled Admin-Only V3 Preview activation (requires Preview-only secrets in Dashboard).
@@ -41,3 +43,4 @@ TRANSCRIBE_DAILY_LIMIT = "80"
 PUBLIC_AI_ENABLED = "true"
 REQUIRE_AUTH_FOR_COACH = "true"
 ADMIN_ONLY_AI = "true"
+ONLINE_MULTIPLAYER_ENABLED = "true"
