@@ -30,17 +30,17 @@ test("two browsers join one room, move, reload, resign (mock API)",async({browse
     await pa.goto("/#/online");
     await expect(pa.getByRole("button",{name:"Find opponent"})).toBeEnabled();
     await pa.getByRole("button",{name:"Create private room"}).click();
-    await expect(pa.getByRole("heading",{name:"Waiting for opponent"})).toBeVisible();
+    await expect(pa.getByRole("status").filter({hasText:/^Waiting for opponent$/})).toBeVisible();
     await pb.goto("/#/online/"+code);
     await pb.getByRole("button",{name:"Join as Black"}).click();
-    await expect(pa.getByRole("heading",{name:"Your turn"})).toBeVisible({timeout:12000});
+    await expect(pa.getByRole("status").filter({hasText:/^Your turn$/})).toBeVisible({timeout:12000});
     await pa.getByRole("button",{name:/^e 2, White pawn/}).click();
     await pa.getByRole("button",{name:/^e 4, empty/}).click();
-    await expect(pb.getByRole("heading",{name:"Your turn"})).toBeVisible({timeout:12000});
+    await expect(pb.getByRole("status").filter({hasText:/^Your turn$/})).toBeVisible({timeout:12000});
     await pb.reload();
     await expect(pb.getByRole("button",{name:/^e 4, White pawn/})).toBeVisible();
     pb.on("dialog",dialog=>dialog.accept());
     await pb.getByRole("button",{name:"Resign",exact:true}).click();
-    await expect(pa.getByRole("heading",{name:"1-0 · resignation"})).toBeVisible({timeout:12000});
+    await expect(pa.getByRole("status").filter({hasText:/^1-0 · resignation$/})).toBeVisible({timeout:12000});
   }finally{await a.close();await b.close();}
 });
