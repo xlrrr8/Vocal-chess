@@ -68,6 +68,29 @@ describe("Vocal Chess 4.0 — 3D Math, Cameras & Adaptive Quality", () => {
     assert.ok(top.positionWhite[1] > 10, "Top-down preset should look steeply down");
   });
 
+  it("fits all board and piece bounds within the camera frustum at every preset, aspect and orientation", () => {
+    const { PerspectiveCamera, Vector3 } = require("three");
+    for (const spec of cam.CAMERA_PRESETS) {
+      for (const orientation of ["w", "b"]) {
+        for (const aspect of [0.35, 0.55, 0.9, 1, 1.3, 1.8, 2.5, 4]) {
+          const fit = cam.getFittedCameraPreset(spec.id, orientation, aspect);
+          const camera = new PerspectiveCamera(fit.fov, aspect, .2, Math.max(80, fit.distance * 2 + 15));
+          camera.position.set(...fit.position);
+          camera.lookAt(...fit.target);
+          camera.updateMatrixWorld(true);
+          for (const [half, yMin, yMax] of [[4.665, -.62, .04], [4, 0, 1.8]]) {
+            for (const x of [-half, half]) for (const y of [yMin, yMax]) for (const z of [-half, half]) {
+              const projected = new Vector3(x, y, z).project(camera);
+              const description = `${spec.id}/${orientation}/${aspect}: ${projected.toArray()}`;
+              assert.ok(Math.abs(projected.x) <= .901 && Math.abs(projected.y) <= .901, description);
+              assert.ok(projected.z > -1 && projected.z < 1, description);
+            }
+          }
+        }
+      }
+    }
+  });
+
   it("resolves High, Balanced, and Lite graphics quality tiers cleanly", () => {
     const high = cam.resolveQualityTier("high");
     const bal = cam.resolveQualityTier("balanced");
@@ -137,3 +160,4 @@ describe("Vocal Chess 4.0 — Lazy 3D Architecture, Assets & Single Source of Tr
     assert.match(gameSrc, /CAMERA_PRESETS/);
   });
 });
+

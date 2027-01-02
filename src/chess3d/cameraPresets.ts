@@ -45,6 +45,47 @@ export function getPresetPositionForOrientation(
   return orientation === "w" ? [x, y, z] : [-x, y, -z];
 }
 
+/**
+ * Fit the board frame and the tallest piece into a perspective viewport.
+ * Solve the frustum inequality for each corner rather than using fixed
+ * distances or guessing from aspect-ratio breakpoints. This also works for
+ * very narrow portrait canvases and each rotated camera preset.
+ */
+export function getFittedCameraPreset(
+  id: CameraPresetId,
+  orientation: "w" | "b",
+  aspect: number
+): { position: [number, number, number]; target: [number, number, number]; distance: number; fov: number } {
+  type Vec = [number, number, number];
+  const spec = getCameraPreset(id);
+  const pos = getPresetPositionForOrientation(id, orientation);
+  const target: Vec = orientation === "w" ? [...spec.target] : [-spec.target[0], spec.target[1], -spec.target[2]];
+  const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a: Vec): Vec => { const length = Math.hypot(...a) || 1; return [a[0] / length, a[1] / length, a[2] / length]; };
+  const back = unit([pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]]);
+  const right = unit(cross([0, 1, 0], back));
+  const up = cross(back, right);
+  const vertical = Math.tan(spec.fov * Math.PI / 360) * 0.90;
+  const horizontal = vertical * Math.max(0.05, Number.isFinite(aspect) ? aspect : 1);
+  let distance = 6;
+  // 9.33-unit pedestal (BoardFrame3D), and 8x8 board with 1.8-unit piece clearance.
+  for (const [half, yMin, yMax] of [[4.665, -0.62, 0.04], [4.0, 0, 1.8]]) {
+    for (const x of [-half, half]) for (const y of [yMin, yMax]) for (const z of [-half, half]) {
+      const relative: Vec = [x - target[0], y - target[1], z - target[2]];
+      distance = Math.max(distance, dot(relative, back) + Math.max(
+        Math.abs(dot(relative, right)) / horizontal,
+        Math.abs(dot(relative, up)) / vertical,
+        0.25
+      ));
+    }
+  }
+  return {
+    position: [target[0] + back[0] * distance, target[1] + back[1] * distance, target[2] + back[2] * distance],
+    target, distance, fov: spec.fov,
+  };
+}
+
 export function resolveQualityTier(requested: GraphicsQualityTier): EffectiveQuality {
   let tier: "high" | "balanced" | "lite";
   if (requested !== "auto") {
@@ -119,3 +160,4 @@ export function isDarkSquare(square: string): boolean {
   const rankIdx = Number(square[1]) - 1;
   return (fileIdx + rankIdx) % 2 === 0;
 }
+

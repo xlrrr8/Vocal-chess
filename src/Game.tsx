@@ -57,6 +57,32 @@ const PIECE_NAMES: Record<string, string> = {
   r: "rook", q: "queen", k: "king",
 };
 
+// Keep captures readable and compact regardless of the selected board/piece theme.
+const CapturedPieces: React.FC<{
+  pieces: NonNullable<Move["captured"]>[];
+  color: "w" | "b";
+  styleId: PieceStyleId;
+  edge: number;
+  label: string;
+}> = ({ pieces, color, styleId, edge, label }) => {
+  const groups = (["q", "r", "b", "n", "p"] as const)
+    .map(type => ({ type, count: pieces.filter(p => p === type).length }))
+    .filter(group => group.count > 0);
+  const summary = groups.map(({ type, count }) => `${count} ${PIECE_NAMES[type]}${count === 1 ? "" : "s"}`).join(", ");
+  return (
+    <span className="vc-captured-row" role="group"
+      aria-label={`${label}: ${pieces.length}${summary ? ` (${summary})` : ""}${edge > 0 ? `, material advantage ${edge}` : ""}`}>
+      {groups.map(({ type, count }) => (
+        <span key={type} className="vc-capture-group" aria-hidden="true" title={`${count} ${PIECE_NAMES[type]}${count === 1 ? "" : "s"}`}>
+          <ChessPieceSvg type={type} color={color} styleId={styleId} className="vc-cap-icon" />
+          {count > 1 && <span className="vc-capture-count">×{count}</span>}
+        </span>
+      ))}
+      {edge > 0 && <span className="vc-mat-edge" aria-hidden="true">+{edge}</span>}
+    </span>
+  );
+};
+
 const moveKey = (move: Move) =>
   move.from + move.to + (move.promotion || "");
 
@@ -269,6 +295,8 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const fullscreenToggleRef = useRef<HTMLButtonElement>(null);
+  const fullscreenButtonRequested = useRef(false);
   const [fsShowHistory, setFsShowHistory] = useState(true);
   const lastAcceptedVoiceRef = useRef<{ key: string; fen: string; at: number } | null>(null);
   const [controlPrompt, setControlPrompt] = useState("");
@@ -1369,7 +1397,16 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       if (voice) sayAssistance(enter ? "Distraction-free fullscreen view enabled." : "Exited fullscreen view.");
     }
   };
-  const toggleFullscreen = () => { void changeFullscreen(!isFullscreen); };
+  const toggleFullscreen = () => {
+    fullscreenButtonRequested.current = true;
+    void changeFullscreen(!isFullscreen);
+  };
+  useEffect(() => {
+    if (fullscreenButtonRequested.current) {
+      fullscreenButtonRequested.current = false;
+      fullscreenToggleRef.current?.focus();
+    }
+  }, [isFullscreen]);
 
   const confirmLeaveGame = (target: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (moves.length > 0 && !gameRef.current.isGameOver()) {
@@ -1723,8 +1760,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             >
               Customize
             </button>
-            {isFullscreen && (
-              <>
+            {!isFullscreen && (
+              <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost vc-fullscreen-toggle"
+                ref={fullscreenToggleRef} aria-pressed={false} onClick={toggleFullscreen}>
+                Fullscreen
+              </button>
+            )}
+          </div>
+          {isFullscreen && (
+            <div className="vc-fs-critical-actions">
                 <button
                   type="button"
                   className={`ds-btn ds-btn-sm vc-fs-mic-btn ${fsMicActive ? "ds-btn-danger" : "ds-btn-secondary"}`}
@@ -1748,22 +1792,17 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 >
                   {fsShowHistory ? "Hide Moves" : "Show Moves"}
                 </button>
-              </>
-            )}
-            <button
-              type="button"
-              className={`ds-btn ds-btn-sm ${isFullscreen ? "ds-btn-primary" : "ds-btn-ghost"}`}
-              aria-pressed={isFullscreen}
-              onClick={toggleFullscreen}
-            >
-              {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-            </button>
-          </div>
+              <button type="button" className="ds-btn ds-btn-sm ds-btn-primary vc-fullscreen-toggle"
+                ref={fullscreenToggleRef} aria-pressed={true} onClick={toggleFullscreen}>
+                Exit Fullscreen
+              </button>
+            </div>
+          )}
         </header>
 
         <main id="main-content" className="app-main v32-main" tabIndex={-1}>
           <section className="board-section v32-stage">
-            {(savedRecord && moves.length === 0) || engineError || webglFallbackMsg ? (
+            {(savedRecord && moves.length === 0) || engineError || webglFallbackMsg || (isFullscreen && (controlPrompt || ambiguousChoices.length > 0)) ? (
               <div className="vc-fs-overlay-stack" aria-live="polite">
                 {savedRecord && moves.length === 0 && (
                   <div className="saved-game-banner" role="status">
@@ -1781,6 +1820,28 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 )}
                 {webglFallbackMsg && (
                   <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
+                )}
+                {isFullscreen && controlPrompt && (
+                  <div className="handsfree-confirm" role="status">
+                    <p>{controlPrompt}</p>
+                    <div className="assistance-actions">
+                      <button className="ghost-btn" onClick={() => confirmControl(true)}>Yes, confirm</button>
+                      <button className="ghost-btn" onClick={() => confirmControl(false)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                {isFullscreen && ambiguousChoices.length > 0 && (
+                  <div className="ambiguity-panel">
+                    <p className="ambiguity-title">Confirm the intended move:</p>
+                    <div className="ambiguity-options">
+                      {ambiguousChoices.map((m, i) => (
+                        <button key={moveKey(m)} onClick={() => executeClarification(m)} className="ghost-btn primary-bordered">
+                          {i + 1}. {m.san} ({m.from} &rarr; {m.to})
+                        </button>
+                      ))}
+                      <button onClick={clearClarification} className="ghost-btn danger">Cancel</button>
+                    </div>
+                  </div>
                 )}
               </div>
             ) : null}
@@ -1873,14 +1934,9 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 <div className="vc-player-id">
                   <span className={`vc-side-dot ${opponentColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
                   <strong>{isAiMode ? `Computer (${ENGINE_BACKEND_LABELS[engineBackend]})` : `Opponent (${opponentColor === "w" ? "White" : "Black"})`}</strong>
-                  <span className="vc-captured-row" aria-label={`Captured pieces: ${opponentCaptured.length}`}>
-                    {opponentCaptured.map((p, idx) => (
-                      <ChessPieceSvg key={idx} type={p} color={playerColor} styleId={prefs.appearance.pieceStyle} className="vc-cap-icon" />
-                    ))}
-                    {opponentEdge > 0 && <span className="vc-mat-edge">+{opponentEdge}</span>}
-                  </span>
+                  <CapturedPieces pieces={opponentCaptured} color={playerColor} styleId={prefs.appearance.pieceStyle} edge={opponentEdge} label="Captured pieces" />
                 </div>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <div className="vc-player-actions">
                   {isAiMode && (
                     <span className="ds-badge" title="Active chess engine backend">
                       {ENGINE_BACKEND_LABELS[engineBackend]}
@@ -1953,14 +2009,9 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 <div className="vc-player-id">
                   <span className={`vc-side-dot ${playerColor === "w" ? "vc-dot-w" : "vc-dot-b"}`} aria-hidden="true" />
                   <strong>You ({playerColor === "w" ? "White" : "Black"})</strong>
-                  <span className="vc-captured-row" aria-label={`Your captured pieces: ${playerCaptured.length}`}>
-                    {playerCaptured.map((p, idx) => (
-                      <ChessPieceSvg key={idx} type={p} color={opponentColor} styleId={prefs.appearance.pieceStyle} className="vc-cap-icon" />
-                    ))}
-                    {playerEdge > 0 && <span className="vc-mat-edge">+{playerEdge}</span>}
-                  </span>
+                  <CapturedPieces pieces={playerCaptured} color={opponentColor} styleId={prefs.appearance.pieceStyle} edge={playerEdge} label="Your captured pieces" />
                 </div>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <div className="vc-player-actions">
                   <span className="ds-badge" aria-live="polite">{gameStatus}</span>
                   <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={() => repeatLastAnnouncement()} title="Repeat last spoken announcement">
                     Repeat
@@ -2057,7 +2108,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </button>
               ))}
             </div>
-            {handsFreeMode && (rightTab === "all" || rightTab === "coach") && (
+            {!isFullscreen && handsFreeMode && (rightTab === "all" || rightTab === "coach") && (
               <section className="card handsfree-card" aria-labelledby="handsfree-title">
                 <h2 id="handsfree-title" className="card-title">Hands-free controls</h2>
                 <p>Speak a move or a game command. The microphone stays connected while changing pages.</p>
@@ -2078,7 +2129,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </div>}
               </section>
             )}
-            {!handsFreeMode && controlPrompt && (
+            {!isFullscreen && !handsFreeMode && controlPrompt && (
               <div className="handsfree-confirm" role="status">
                 <p>{controlPrompt}</p>
                 <div className="assistance-actions">
@@ -2117,7 +2168,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </div>
               </div>
             )}
-            {ambiguousChoices.length > 0 && (
+            {!isFullscreen && ambiguousChoices.length > 0 && (
               <div className="ambiguity-panel">
                 <p className="ambiguity-title">Confirm the intended move:</p>
                 <div className="ambiguity-options">
@@ -2145,7 +2196,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               legal={legalHighlights} onLegal={setLegalHighlights}
               feedback={coachFeedback} messages={coachMessages} onAsk={askCoach}
             />}
-            {(rightTab === "all" || rightTab === "moves") && <div className="card moves-card">
+            {(isFullscreen || rightTab === "all" || rightTab === "moves") && <div className="card moves-card">
               <div className="card-header">
                 <span className="card-title">Moves</span>
               </div>
@@ -2323,3 +2374,4 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
 };
 
 export default App;
+

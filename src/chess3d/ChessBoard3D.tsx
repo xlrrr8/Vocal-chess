@@ -14,6 +14,7 @@ import BoardFrame3D from "./BoardFrame3D";
 import ChessPiece3D, { CapturedPieceGhost3D } from "./ChessPiece3D";
 import {
   getCameraPreset,
+  getFittedCameraPreset,
   getPresetPositionForOrientation,
   isDarkSquare,
   resolveQualityTier,
@@ -44,24 +45,25 @@ const CameraRig: React.FC<{
   const goalPos = useRef(new THREE.Vector3(...getPresetPositionForOrientation(preset, orientation)));
   const goalTarget = useRef(new THREE.Vector3(...getCameraPreset(preset).target));
   const transitionActive = useRef(false);
+  const lastSize = useRef("");
+  const fitted = useMemo(() => getFittedCameraPreset(preset, orientation, size.width / Math.max(1, size.height)), [preset, orientation, size.width, size.height]);
 
   useEffect(() => {
-    const nextPos = getPresetPositionForOrientation(preset, orientation);
-    const spec = getCameraPreset(preset);
-    // Pull camera back smoothly on square/portrait screens (e.g. mobile 390px) so a1..h1 stay fully framed
-    const aspect = size.width / Math.max(1, size.height);
-    const distScale = aspect < 1.15 ? 1.24 : aspect < 1.3 ? 1.08 : 1.0;
-    goalPos.current.set(nextPos[0] * distScale, nextPos[1] * distScale, nextPos[2] * distScale);
-    goalTarget.current.set(...spec.target);
+    const sizeKey = `${size.width}x${size.height}`;
+    const resized = lastSize.current !== sizeKey;
+    lastSize.current = sizeKey;
+    goalPos.current.set(...fitted.position);
+    goalTarget.current.set(...fitted.target);
     if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const pCam = camera as THREE.PerspectiveCamera;
-      if (pCam.fov !== spec.fov) {
-        pCam.fov = spec.fov;
-        pCam.updateProjectionMatrix();
-      }
+      pCam.fov = fitted.fov;
+      pCam.far = Math.max(80, fitted.distance * 2 + 15);
+      pCam.updateProjectionMatrix();
     }
-    if (!animations) {
+    // Snap on resize (including fullscreen) so the board never settles clipped.
+    if (!animations || resized) {
       camera.position.copy(goalPos.current);
+      camera.lookAt(goalTarget.current);
       if (controlsRef.current) {
         controlsRef.current.target.copy(goalTarget.current);
         controlsRef.current.update();
@@ -71,7 +73,7 @@ const CameraRig: React.FC<{
       transitionActive.current = true;
     }
     invalidate();
-  }, [preset, orientation, resetTick, animations, camera, size.width, size.height, invalidate]);
+  }, [fitted, resetTick, animations, camera, size.width, size.height, invalidate]);
 
   useFrame((_, delta) => {
     if (!transitionActive.current || !controlsRef.current) return;
@@ -99,9 +101,9 @@ const CameraRig: React.FC<{
       enableDamping
       dampingFactor={0.08}
       minDistance={5.2}
-      maxDistance={16.5}
+      maxDistance={Math.max(18, fitted.distance * 1.4)}
       maxPolarAngle={Math.PI / 2.12}
-      minPolarAngle={0.08}
+      minPolarAngle={0.05}
       onStart={() => {
         transitionActive.current = false;
       }}
@@ -521,3 +523,4 @@ const ChessBoard3D: React.FC<ChessBoard3DProps> = (props) => {
 };
 
 export default ChessBoard3D;
+
