@@ -245,9 +245,11 @@ test.describe("Vocal Chess 2.0 — Browser E2E Verification (Chromium)", () => {
     // AI Assistant workspace handles prompts cleanly with provenance badge
     await page.goto("/#/assistant");
     await expect(page.getByRole("heading", { name: /AI Chess Assistant/i })).toBeVisible();
-    await page.getByRole("button", { name: /Opening tips/i }).click();
-    await expect(page.locator(".assistant-bubble.assistant-assistant").last()).toBeVisible();
-    await expect(page.locator(".assistant-badge").last()).toContainText(/Deterministic/i);
+    await page.getByRole("button", { name: /Why should I bring my knights out before moving my queen/i }).click();
+    await expect(page.locator(".assistant-bubble.assistant-assistant").last()).toContainText(/queen|9 points/i);
+    await expect(page.locator(".assistant-badge").last()).toContainText(/Rule-based semantic/i);
+    await page.getByRole("button", { name: /Explain that more simply/i }).click();
+    await expect(page.locator(".assistant-badge").last()).toContainText(/coaching-agent/i);
 
     // History & Progress Analytics renders honest empty state without fabricated charts
     await page.goto("/#/history");

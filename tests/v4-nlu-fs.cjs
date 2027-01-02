@@ -38,10 +38,12 @@ const nlp = require(compileTs("src/nlp.ts"));
 const rel = require(compileTs("src/chess/relationalNlp.ts"));
 const personas = require(compileTs("src/voice/voicePersonalities.ts"));
 compileTs("src/engine/types.ts");
+compileTs("src/engine/tactics.ts");
 compileTs("src/ChessEngine.ts");
 compileTs("src/beginnerCoach.ts");
 compileTs("src/handsFreeCommands.ts");
 compileTs("src/voiceAssistance.ts");
+compileTs("src/agents/chess/semanticClassifier.ts");
 const { ChessIntentRouter } = require(compileTs("src/agents/chess/intentRouter.ts"));
 
 process.on("exit", () => {

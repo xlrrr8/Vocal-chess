@@ -1059,7 +1059,16 @@ const VoiceController: React.FC<VoiceControllerProps> = ({
   const toggleRef = useRef(toggleRecording);
   toggleRef.current = toggleRecording;
 
-  // Global keyboard shortcut: Ctrl+M toggles microphone unless typing in a field.
+  // Broadcast live mic state for in-container fullscreen mic button.
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("vocal-chess-mic-state", {
+        detail: { active, status, provider },
+      })
+    );
+  }, [active, status, provider]);
+
+  // Global keyboard shortcut (Ctrl+M) and fullscreen mic button toggle event.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
@@ -1074,8 +1083,15 @@ const VoiceController: React.FC<VoiceControllerProps> = ({
       event.preventDefault();
       toggleRef.current();
     };
+    const onToggleEvent = () => {
+      toggleRef.current();
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("vocal-chess-toggle-mic", onToggleEvent);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("vocal-chess-toggle-mic", onToggleEvent);
+    };
   }, []);
 
   return (

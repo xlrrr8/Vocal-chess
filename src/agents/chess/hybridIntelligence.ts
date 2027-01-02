@@ -27,6 +27,7 @@ const verifier = new ChessFactVerifier();
  */
 export const COMPLEX_CONVERSATIONAL_INTENTS = new Set<string>([
   "coach",
+  "semantic_question",
   "followup_why",
   "what_if",
   "king_safety",

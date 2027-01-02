@@ -28,6 +28,7 @@ const SettingsPage: React.FC = () => {
     setDevMode(enabled);
     try {
       window.localStorage.setItem("vocal-chess.developer-mode", String(enabled));
+      window.dispatchEvent(new Event("vocal-chess-dev-mode"));
     } catch {
       // Ignore storage errors.
     }

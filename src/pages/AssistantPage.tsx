@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../platform/auth/AuthContext";
 import { createChessOrchestrator } from "../agents/chess/createChessOrchestrator";
+import type { ChessAgentSystem } from "../agents/chess/createChessOrchestrator";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { loadAccountMemory, summarizeMemoryForAgent } from "../platform/memory/accountMemory";
@@ -16,11 +17,11 @@ interface ChatMsg {
 }
 
 const SUGGESTIONS = [
-  "Opening tips",
+  "I'm new to chess. Why should I bring my knights out before moving my queen, and what should I watch for on the next turn?",
   "How to castle",
   "Explain my mistakes like a beginner",
   "Based on my previous games, what should I practice today?",
-  "What is a fork?",
+  "Explain that more simply",
   "Any threats?",
 ];
 
@@ -28,18 +29,34 @@ const AssistantPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const sysRef = useRef<ChessAgentSystem | null>(null);
+  if (!sysRef.current) {
+    sysRef.current = createChessOrchestrator(() => null);
+  }
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
       role: "assistant",
-      text: "Hello! I'm the Vocal Chess grounded AI assistant. Ask about chess rules, opening principles, tactics, your saved game position, or personalized practice recommendations.",
-      badge: "Deterministic · Verified Facts",
+      text: "Hello! Ask naturally in your own words — including compound questions and follow-ups like \"Explain that more simply\" or \"Why?\". Responses are grounded in your active saved game via chess.js and verified tactical scans.",
+      badge: "Rule-based semantic · Verified chess.js facts (no remote LLM)",
     },
   ]);
 
   useEffect(() => {
     document.title = "AI Assistant | Vocal Chess";
   }, []);
+
+  const clearChat = () => {
+    sysRef.current = createChessOrchestrator(() => null);
+    setMessages([
+      {
+        id: `welcome_${Date.now()}`,
+        role: "assistant",
+        text: "Conversation memory cleared. Ask about chess concepts, your saved game position, or practice recommendations.",
+        badge: "Rule-based semantic · Verified chess.js facts",
+      },
+    ]);
+  };
 
   const ask = async (raw: string) => {
     const text = raw.trim();
@@ -64,17 +81,19 @@ const AssistantPage: React.FC = () => {
         paused: false,
         learningProfile: loadLearningProfile(),
       };
-      const sys = createChessOrchestrator(() => null);
+      const sys = sysRef.current!;
       const res = await sys.orchestrator.handle({ input: text, state: snap, getCurrentState: () => snap });
       const mem = isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 2) : [];
       const memNote = mem.length && /practice|mistake/i.test(text) ? ` (Account memory: ${mem[0]})` : "";
+      const isSemantic = res.intentKind === "semantic_question";
+      const methodLabel = isSemantic ? "Rule-based semantic" : "Rule-based deterministic";
       setMessages((prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: "assistant",
           text: `${res.text}${memNote}`,
-          badge: `${res.agentId} · Deterministic`,
+          badge: `${res.agentId} · ${methodLabel} · Verified facts`,
         },
       ]);
     } finally {
@@ -85,9 +104,17 @@ const AssistantPage: React.FC = () => {
   return (
     <AppShell
       title="AI Chess Assistant"
-      subtitle="Tool-grounded chess coaching, rules, tactics, and personalized study advice (uses your active saved game when available)."
+      subtitle="Hybrid-ready chess coaching with compound-question understanding, multi-turn memory, and verified board grounding."
     >
       <div className="assistant-workspace card pgn-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+          <span className="analysis-note" style={{ margin: 0 }}>
+            Understanding mode: <strong>Rule-based semantic + verified chess.js facts</strong> (zero paid APIs)
+          </span>
+          <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={clearChat}>
+            Clear Memory
+          </button>
+        </div>
         <div className="assistant-suggestions" role="group" aria-label="Suggested prompts">
           {SUGGESTIONS.map((s) => (
             <button key={s} type="button" className="ghost-btn" onClick={() => void ask(s)}>

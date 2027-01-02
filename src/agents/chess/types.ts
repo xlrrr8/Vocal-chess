@@ -43,6 +43,7 @@ export type ChessIntent =
   | { kind: "piece_status"; piece: PieceSymbol }
   | { kind: "previous_move"; target: "last" | "player_last" | "opponent_last" }
   | { kind: "illegal_move_reason"; raw: string }
+  | { kind: "semantic_question"; raw: string; concepts: string[]; isCompound: boolean; needsClarification: boolean }
   | { kind: "followup_why" }
   | { kind: "followup_repeat" }
   | { kind: "followup_simpler" }

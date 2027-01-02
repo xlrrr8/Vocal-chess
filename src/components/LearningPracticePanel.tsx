@@ -12,8 +12,6 @@ interface LearningPracticePanelProps {
   providerStatus?: ModelProviderStatus;
   isAgentBusy?: boolean;
   syncStatusLabel?: string;
-  developerMode?: boolean;
-  onToggleDeveloperMode?: (enabled: boolean) => void;
   onToggleIntelligenceMode?: (mode: IntelligenceMode) => void;
   onCancelAgent?: () => void;
   onToggleEnabled: (enabled: boolean) => void;
@@ -29,8 +27,6 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
   providerStatus,
   isAgentBusy = false,
   syncStatusLabel = "Local browser storage (Sign in for cloud sync)",
-  developerMode = false,
-  onToggleDeveloperMode,
   onToggleIntelligenceMode,
   onCancelAgent,
   onToggleEnabled,
@@ -108,17 +104,10 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
             Optional online AI phrasing (verified accounts &amp; facts only)
           </label>
         )}
-        {onToggleDeveloperMode && (
-          <label>
-            <input
-              type="checkbox"
-              checked={developerMode}
-              onChange={(e) => onToggleDeveloperMode(e.target.checked)}
-            />
-            Developer mode (show raw speech parser debug)
-          </label>
-        )}
       </div>
+      <p className="analysis-note" style={{ marginTop: 4 }}>
+        Developer diagnostics live in <a href="#/settings" style={{ color: "var(--ds-accent-text)" }}>Settings → System</a>.
+      </p>
       {providerStatus && (
         <p className="analysis-note" role="status">
           AI Coach: <strong>{intelligenceMode === "offline" ? "Offline · Deterministic" : providerStatus.available ? `Hybrid · ${providerStatus.label}` : /kill switch|disabled/i.test(providerStatus.lastError || "") ? "Online AI Disabled (Safe)" : /sign in/i.test(providerStatus.lastError || "") ? "Sign in for Online AI" : "Offline Fallback"}</strong>

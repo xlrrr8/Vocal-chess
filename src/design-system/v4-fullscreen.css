@@ -55,16 +55,16 @@
 }
 
 .app-root[data-fullscreen-mode="true"] .board-grid-container {
-  --board-dim: min(calc(100vh - 195px), calc(100vw - 375px), 710px) !important;
+  --board-dim: min(calc(100vh - 208px), calc(100vw - 375px), 700px) !important;
   width: var(--board-dim) !important;
 }
 
 .app-root[data-fullscreen-mode="true"][data-fs-history="hidden"] .board-grid-container {
-  --board-dim: min(calc(100vh - 195px), calc(100vw - 90px), 740px) !important;
+  --board-dim: min(calc(100vh - 208px), calc(100vw - 90px), 730px) !important;
 }
 
 .app-root[data-fullscreen-mode="true"] .vc-player-strip {
-  width: min(calc(100vh - 195px), calc(100vw - 375px), 710px) !important;
+  width: min(calc(100vh - 208px), calc(100vw - 375px), 700px) !important;
 }
 
 .app-root[data-fullscreen-mode="true"] .v32-stage-inner[data-view-mode="3d"] .vc-board-3d-container {
@@ -87,6 +87,58 @@
 .app-root[data-fullscreen-mode="true"] .vc-rail-tabs,
 .app-root[data-fullscreen-mode="true"] .v32-eval-lines {
   display: none !important;
+}
+
+/* Non-displacing overlay notifications inside Fullscreen (saved-game banner, warnings, notices) */
+.vc-fs-overlay-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 320px));
+  z-index: 120;
+  pointer-events: none;
+}
+
+.app-root[data-fullscreen-mode="true"][data-fs-history="hidden"] .vc-fs-overlay-stack {
+  width: min(600px, calc(100vw - 40px));
+}
+
+.app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack > * {
+  pointer-events: auto;
+  width: 100%;
+  margin: 0 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(8px);
+}
+
+.app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack .saved-game-banner {
+  padding: 8px 12px !important;
+  font-size: 0.8rem;
+  gap: 10px;
+}
+
+/* In-container Fullscreen Microphone button (visible even in native element fullscreen) */
+.vc-fs-mic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.vc-fs-mic-btn[aria-pressed="true"] {
+  background: #b91c1c !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
 }
 
 /* Normal Mode stays clean & distraction-free by default */
@@ -139,6 +191,13 @@
   }
   .app-root[data-fullscreen-mode="true"] .vc-player-strip {
     width: min(calc(100vw - 24px), 420px) !important;
+  }
+  .app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack {
+    width: calc(100vw - 20px) !important;
+    top: auto !important;
+    bottom: 12px !important;
+    left: 10px !important;
+    transform: none !important;
   }
   .app-root[data-fullscreen-mode="true"] .side-section.vc-right-rail.v32-dock {
     height: auto;
@@ -232,6 +291,20 @@
   }
   .v32-eval-col {
     display: none !important;
+  }
+  .app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack {
+    top: auto !important;
+    bottom: 8px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: min(460px, calc(100vw - 24px)) !important;
+  }
+  .app-root[data-fullscreen-mode="true"] .vc-fs-overlay-stack .saved-game-banner {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 6px 10px !important;
+    font-size: 0.74rem !important;
   }
   .side-section.vc-right-rail.v32-dock {
     max-height: calc(100vh - 88px);

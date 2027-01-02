@@ -229,13 +229,32 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       return false;
     }
   });
-  const toggleDeveloperMode = (enabled: boolean) => {
-    setDeveloperMode(enabled);
-    try {
-      window.localStorage.setItem("vocal-chess.developer-mode", String(enabled));
-    } catch {
-      // Ignore storage errors.
-    }
+  useEffect(() => {
+    const syncDevMode = () => {
+      try {
+        setDeveloperMode(window.localStorage.getItem("vocal-chess.developer-mode") === "true");
+      } catch {
+        setDeveloperMode(false);
+      }
+    };
+    window.addEventListener("vocal-chess-dev-mode", syncDevMode);
+    window.addEventListener("storage", syncDevMode);
+    return () => {
+      window.removeEventListener("vocal-chess-dev-mode", syncDevMode);
+      window.removeEventListener("storage", syncDevMode);
+    };
+  }, []);
+  const [fsMicActive, setFsMicActive] = useState(false);
+  useEffect(() => {
+    const onMicState = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean }>).detail;
+      setFsMicActive(Boolean(detail?.active));
+    };
+    window.addEventListener("vocal-chess-mic-state", onMicState);
+    return () => window.removeEventListener("vocal-chess-mic-state", onMicState);
+  }, []);
+  const toggleFullscreenMic = () => {
+    window.dispatchEvent(new Event("vocal-chess-toggle-mic"));
   };
   const handsFreeMode = mode === "physically-disabled";
   const beginnerMode = mode === "beginner";
@@ -1697,14 +1716,31 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               Customize
             </button>
             {isFullscreen && (
-              <button
-                type="button"
-                className="ds-btn ds-btn-secondary ds-btn-sm"
-                aria-pressed={fsShowHistory}
-                onClick={() => setFsShowHistory((v) => !v)}
-              >
-                {fsShowHistory ? "Hide Moves" : "Show Moves"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`ds-btn ds-btn-sm vc-fs-mic-btn ${fsMicActive ? "ds-btn-danger" : "ds-btn-secondary"}`}
+                  aria-pressed={fsMicActive}
+                  aria-label={fsMicActive ? "Stop voice recognition" : "Start voice recognition"}
+                  title={fsMicActive ? "Stop listening (Ctrl+M)" : "Start listening (Ctrl+M)"}
+                  onClick={toggleFullscreenMic}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" x2="12" y1="19" y2="22" />
+                  </svg>
+                  <span>{fsMicActive ? "Listening" : "Mic"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-secondary ds-btn-sm"
+                  aria-pressed={fsShowHistory}
+                  onClick={() => setFsShowHistory((v) => !v)}
+                >
+                  {fsShowHistory ? "Hide Moves" : "Show Moves"}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1719,23 +1755,27 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
 
         <main id="main-content" className="app-main v32-main" tabIndex={-1}>
           <section className="board-section v32-stage">
-            {savedRecord && moves.length === 0 && (
-              <div className="saved-game-banner" role="status">
-                <span>
-                  Unfinished game found ({savedRecord.moveCount} moves, {GAME_MODES[savedRecord.mode].title} mode).
-                </span>
-                <div className="assistance-actions">
-                  <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => handleRestoreSaved(savedRecord)}>Restore Game</button>
-                  <button className="ds-btn ds-btn-danger ds-btn-sm" onClick={discardSavedGame}>Discard</button>
-                </div>
+            {(savedRecord && moves.length === 0) || engineError || webglFallbackMsg ? (
+              <div className="vc-fs-overlay-stack" aria-live="polite">
+                {savedRecord && moves.length === 0 && (
+                  <div className="saved-game-banner" role="status">
+                    <span>
+                      Unfinished game found ({savedRecord.moveCount} moves, {GAME_MODES[savedRecord.mode].title} mode).
+                    </span>
+                    <div className="assistance-actions">
+                      <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => handleRestoreSaved(savedRecord)}>Restore Game</button>
+                      <button className="ds-btn ds-btn-danger ds-btn-sm" onClick={discardSavedGame}>Discard</button>
+                    </div>
+                  </div>
+                )}
+                {engineError && (
+                  <p className="ds-toast ds-toast-warning" role="status">{engineError}</p>
+                )}
+                {webglFallbackMsg && (
+                  <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
+                )}
               </div>
-            )}
-            {engineError && (
-              <p className="ds-toast ds-toast-warning" role="status">{engineError}</p>
-            )}
-            {webglFallbackMsg && (
-              <p className="ds-toast ds-toast-info" role="status">{webglFallbackMsg}</p>
-            )}
+            ) : null}
             {quickCustomizeOpen && (
               <div className="vc-3d-quick-panel" role="region" aria-label="Quick board and 3D customization" style={{ gridTemplateColumns: "1fr" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
@@ -2150,7 +2190,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               </div>
               {pgnStatus && <p className="pgn-status" role="status">{pgnStatus}</p>}
             </section>}
-            {(rightTab === "all" || rightTab === "tools" || rightTab === "coach") && (() => {
+            {(rightTab === "all" || rightTab === "tools") && (() => {
               const panel = (
                 <LearningPracticePanel
                   profile={learningProfile}
@@ -2165,8 +2205,6 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                         ? syncNotice || "Cloud Sync · Supabase"
                         : "Local Account Storage"
                   }
-                  developerMode={developerMode}
-                  onToggleDeveloperMode={toggleDeveloperMode}
                   onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
                   onCancelAgent={cancelAgent}
                   onToggleEnabled={(enabled) => {
@@ -2256,7 +2294,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         />
 
         <footer className="app-footer">
-          <span>Vocal Chess 3.2 · Hybrid Atelier, Instrument &amp; Sanctuary workspace · Live engine evaluation</span>
+          <span>Vocal Chess 4.0 · Atelier, Instrument &amp; Sanctuary workspace · Live Stockfish evaluation</span>
         </footer>
       </div>
     </div>

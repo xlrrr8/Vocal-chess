@@ -9,6 +9,7 @@ import { parseCoach } from "../../beginnerCoach";
 import { confirmation, parseControl } from "../../handsFreeCommands";
 import { parseVoiceToMove } from "../../nlp";
 import { parseAssistance } from "../../voiceAssistance";
+import { classifySemanticIntent, isLikelyConversationalQuestion } from "./semanticClassifier";
 import type { IntentRouter, MemorySnapshot } from "../core/types";
 import type { ChessIntent, ChessStateSnapshot } from "./types";
 
@@ -78,7 +79,28 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
       return { kind: "followup_simpler" };
     }
 
-    // 3b. Conversational NLU variations (offline-first, deterministic, no mutation)
+    // 3b. Compound multi-concept questions ALWAYS go to semantic decomposition first,
+    // so a single substring match (like "is my king safe") never swallows the other clause(s).
+    const semEarly = classifySemanticIntent(input);
+    const hasConceptualCue =
+      /\b(?:why|before|after|watch|mistake|blunder|beginner|new to chess|explain|teach|principle|instead|safer|difference|worth|value|better|worse|how|when|where|threat|danger|risk)\b/i.test(
+        input
+      );
+    const isPoliteMoveCommand =
+      /^(?:can|could|would)\s+(?:you|we|i)\s+(?:please\s+)?(?:play|move|push|take|capture|castle)\b/i.test(
+        input.trim()
+      ) && !hasConceptualCue;
+    if (!isPoliteMoveCommand && semEarly.isQuestion && semEarly.concepts.length >= 2 && semEarly.isCompound) {
+      return {
+        kind: "semantic_question",
+        raw: input,
+        concepts: semEarly.concepts.map((c) => c.concept),
+        isCompound: true,
+        needsClarification: semEarly.needsClarification,
+      };
+    }
+
+    // 3c. Single-intent conversational NLU variations (offline-first, deterministic, no mutation)
     if (/(?:hint without revealing|hint no answer|subtle hint|clue without|don'?t tell me the (?:move|answer)|without giving (?:it |the answer )?away)/.test(text)) {
       return { kind: "soft_hint" };
     }
@@ -173,6 +195,19 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
     const coach = parseCoach(input);
     if (coach) return { kind: "coach", command: coach };
 
+    // 8b. Semantic compound/paraphrased question gate BEFORE executable move parser!
+    // Allows short polite move commands ("Can you play knight to C3?") to proceed to move NLP,
+    // while keeping coaching/conceptual/compound questions strictly read-only.
+    if (!isPoliteMoveCommand && isLikelyConversationalQuestion(input) && semEarly.concepts.length > 0) {
+      return {
+        kind: "semantic_question",
+        raw: input,
+        concepts: semEarly.concepts.map((c) => c.concept),
+        isCompound: semEarly.isCompound,
+        needsClarification: semEarly.needsClarification,
+      };
+    }
+
     // 9. Check chess move NLP against current legal position
     try {
       const game = new Chess(state.fen);
@@ -182,6 +217,17 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
       }
     } catch {
       // Ignore invalid FEN and fall through to unknown.
+    }
+
+    // 10. Final semantic rescue for short non-question phrases (e.g., "early queen risk", "king safety tips")
+    if (semEarly.concepts.length > 0 && !semEarly.needsClarification) {
+      return {
+        kind: "semantic_question",
+        raw: input,
+        concepts: semEarly.concepts.map((c) => c.concept),
+        isCompound: semEarly.isCompound,
+        needsClarification: false,
+      };
     }
 
     return { kind: "unknown", raw: input };

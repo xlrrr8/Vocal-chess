@@ -13,6 +13,7 @@ import { CONTROL_HELP } from "../../handsFreeCommands";
 import { formatEngineScore, scoreToComparableCp } from "../../engine/uciParser";
 import { detectAllTactics } from "../../engine/tactics";
 import { explainIllegalMove } from "../../chess/relationalNlp";
+import { buildGroundedSemanticAnswer, classifySemanticIntent } from "./semanticClassifier";
 import type { DetectedMotif } from "../../engine/tactics";
 import type { EngineEvalResult } from "../../engine/types";
 import type { PositionSummary } from "../../engine/agentInterfaces";
@@ -318,6 +319,7 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
     "coach",
     "previous_move",
     "illegal_move_reason",
+    "semantic_question",
     "piece_status",
     "king_safety",
     "what_if",
@@ -335,6 +337,7 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
     intent.kind === "coach" ||
     intent.kind === "previous_move" ||
     intent.kind === "illegal_move_reason" ||
+    intent.kind === "semantic_question" ||
     intent.kind === "piece_status" ||
     intent.kind === "king_safety" ||
     intent.kind === "what_if" ||
@@ -622,6 +625,45 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
         simpleText: msg,
         spokenText: msg,
         topic: "off_topic",
+      });
+    }
+
+    if (intent.kind === "semantic_question") {
+      const classification = classifySemanticIntent(intent.raw);
+      let evalHint: string | null = null;
+      const wantsEval = classification.concepts.some(
+        (c) => c.concept === "position_eval" || c.concept === "better_move_advice"
+      );
+      if (wantsEval && (state.hintsEnabled || state.mode !== "beginner")) {
+        const collab = await request.collaborate("analysis-agent", {
+          kind: classification.concepts.some((c) => c.concept === "position_eval")
+            ? "analysis_eval"
+            : "better_move",
+        });
+        if (collab.ok && collab.groundedFacts.length > 0 && !/unavailable/i.test(collab.text)) {
+          evalHint = collab.text;
+        }
+      }
+      const reply = buildGroundedSemanticAnswer({
+        rawInput: intent.raw,
+        classification,
+        fen: state.fen,
+        history: state.history,
+        playerColor: state.playerColor,
+        learningProfile: state.learningProfile,
+        evalHint,
+      });
+      return ok(this.id, intent.kind, reply.text, reply.groundedFacts, {
+        simpleText: reply.simpleText,
+        spokenText: reply.simpleText,
+        topic: reply.concepts[0] ?? "semantic_clarification",
+        data: {
+          understandingMethod: reply.method,
+          concepts: reply.concepts,
+          isCompound: reply.isCompound,
+          needsClarification: reply.needsClarification,
+        },
+        requiresConfirmation: false,
       });
     }
 

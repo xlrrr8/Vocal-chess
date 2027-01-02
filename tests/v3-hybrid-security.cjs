@@ -289,12 +289,14 @@ describe("Smart Hybrid Routing & Developer Mode Privacy", () => {
     assert.equal(res.provenance, "deterministic");
   });
 
-  it("hides raw NLP debug panel behind Developer Mode (default OFF) and shows accurate sync labels", () => {
+  it("hides raw NLP debug panel behind Developer Mode in Settings (default OFF) and shows accurate sync labels", () => {
     const gameSrc = fs.readFileSync(path.join(REPO_ROOT, "src/Game.tsx"), "utf8");
     const panelSrc = fs.readFileSync(path.join(REPO_ROOT, "src/components/LearningPracticePanel.tsx"), "utf8");
+    const settingsSrc = fs.readFileSync(path.join(REPO_ROOT, "src/pages/SettingsPage.tsx"), "utf8");
     assert.match(gameSrc, /developerMode && pipelineResult/);
     assert.match(gameSrc, /Cloud Sync · Supabase/);
-    assert.match(panelSrc, /Developer mode \(show raw speech parser debug\)/);
+    assert.doesNotMatch(panelSrc, /Developer mode \(show raw speech parser debug\)/);
+    assert.match(settingsSrc, /Developer mode \(show raw speech parser debug in games\)/);
     assert.match(panelSrc, /Online AI Disabled \(Safe\)/);
     assert.match(panelSrc, /Sign in for Online AI/);
   });

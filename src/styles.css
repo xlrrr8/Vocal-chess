@@ -2219,7 +2219,7 @@ a.ghost-btn {
 }
 .assistant-user {
   align-self: flex-end;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  background: var(--ds-accent);
   color: #ffffff;
 }
 .assistant-assistant {
