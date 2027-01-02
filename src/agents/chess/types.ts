@@ -41,7 +41,8 @@ export type ChessIntent =
   | { kind: "explain_mistakes_simple" }
   | { kind: "practice_recommendation" }
   | { kind: "piece_status"; piece: PieceSymbol }
-  | { kind: "previous_move"; target: "last" | "player_last" }
+  | { kind: "previous_move"; target: "last" | "player_last" | "opponent_last" }
+  | { kind: "illegal_move_reason"; raw: string }
   | { kind: "followup_why" }
   | { kind: "followup_repeat" }
   | { kind: "followup_simpler" }

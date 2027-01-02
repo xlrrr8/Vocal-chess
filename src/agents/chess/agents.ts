@@ -12,6 +12,7 @@ import { COACH_HELP, lesson } from "../../beginnerCoach";
 import { CONTROL_HELP } from "../../handsFreeCommands";
 import { formatEngineScore, scoreToComparableCp } from "../../engine/uciParser";
 import { detectAllTactics } from "../../engine/tactics";
+import { explainIllegalMove } from "../../chess/relationalNlp";
 import type { DetectedMotif } from "../../engine/tactics";
 import type { EngineEvalResult } from "../../engine/types";
 import type { PositionSummary } from "../../engine/agentInterfaces";
@@ -57,13 +58,18 @@ function getFenBeforeMoveIndex(history: Move[], index: number): string {
   return g.fen();
 }
 
-function findTargetMove(history: Move[], color: "w" | "b", target: "last" | "player_last"): { move: Move; index: number } | null {
+function findTargetMove(
+  history: Move[],
+  color: "w" | "b",
+  target: "last" | "player_last" | "opponent_last"
+): { move: Move; index: number } | null {
   if (!history.length) return null;
   if (target === "last") {
     return { move: history[history.length - 1], index: history.length - 1 };
   }
+  const matchColor = target === "opponent_last" ? (color === "w" ? "b" : "w") : color;
   for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].color === color) {
+    if (history[i].color === matchColor) {
       return { move: history[i], index: i };
     }
   }
@@ -311,6 +317,7 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
   supportedIntents: [
     "coach",
     "previous_move",
+    "illegal_move_reason",
     "piece_status",
     "king_safety",
     "what_if",
@@ -327,6 +334,7 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
   canHandle: (intent) =>
     intent.kind === "coach" ||
     intent.kind === "previous_move" ||
+    intent.kind === "illegal_move_reason" ||
     intent.kind === "piece_status" ||
     intent.kind === "king_safety" ||
     intent.kind === "what_if" ||
@@ -617,6 +625,30 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       });
     }
 
+    if (intent.kind === "illegal_move_reason") {
+      const sqs = Array.from(intent.raw.toLowerCase().matchAll(/\b([a-h][1-8])\b/g)).map((m) => m[1]);
+      const pieceMatch = intent.raw.toLowerCase().match(/\b(pawn|knight|horse|bishop|rook|queen|king)\b/);
+      const pieceMap: Record<string, PieceSymbol> = {
+        pawn: "p",
+        knight: "n",
+        horse: "n",
+        bishop: "b",
+        rook: "r",
+        queen: "q",
+        king: "k",
+      };
+      const explanation = explainIllegalMove(state.fen, {
+        from: sqs.length >= 2 ? sqs[0] : undefined,
+        to: sqs.length >= 2 ? sqs[1] : sqs[0],
+        piece: pieceMatch ? pieceMap[pieceMatch[1]] : undefined,
+      });
+      return ok(this.id, intent.kind, explanation, [explanation], {
+        simpleText: explanation,
+        spokenText: explanation,
+        topic: "illegal_move",
+      });
+    }
+
     if (intent.kind === "previous_move") {
       const found = findTargetMove(state.history, state.playerColor, intent.target);
       if (!found) {
@@ -625,7 +657,9 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
           intent.kind,
           intent.target === "player_last"
             ? "You haven't made a move yet. Play your opening move and I'll break it down for you."
-            : "No moves have been played yet — make a move first and I'll explain it.",
+            : intent.target === "opponent_last"
+              ? "Your opponent hasn't made a move yet."
+              : "No moves have been played yet — make a move first and I'll explain it.",
           []
         );
       }

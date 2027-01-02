@@ -1,0 +1,248 @@
+/* Vocal Chess 4.0 — Distraction-Free Fullscreen Mode & Mobile Portrait/Landscape Layout */
+
+/* ==========================================================================
+   DISTRACTION-FREE FULLSCREEN MODE
+   Activated cleanly via `data-fullscreen-mode="true"` on `.app-root`
+   (works with native Fullscreen API AND gracefully as viewport fullscreen).
+   ========================================================================== */
+.app-root[data-fullscreen-mode="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--ds-bg);
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.app-root[data-fullscreen-mode="true"] .v32-icon-rail,
+.app-root[data-fullscreen-mode="true"] .app-footer {
+  display: none !important;
+}
+
+.app-root[data-fullscreen-mode="true"] .app-shell.v32-shell {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: 48px minmax(0, 1fr) !important;
+  min-height: 100vh;
+  height: 100vh;
+}
+
+.app-root[data-fullscreen-mode="true"] .vc-game-header.v32-ribbon {
+  grid-column: 1 !important;
+  padding: 0 16px;
+  min-height: 48px;
+}
+
+.app-root[data-fullscreen-mode="true"] .app-main.v32-main {
+  grid-column: 1 !important;
+  grid-template-columns: minmax(0, 1fr) 290px !important;
+  height: calc(100vh - 48px);
+  overflow: hidden;
+}
+
+.app-root[data-fullscreen-mode="true"][data-fs-history="hidden"] .app-main.v32-main {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.app-root[data-fullscreen-mode="true"][data-fs-history="hidden"] .side-section.vc-right-rail.v32-dock {
+  display: none !important;
+}
+
+.app-root[data-fullscreen-mode="true"] .board-section.v32-stage {
+  height: calc(100vh - 48px);
+  padding: 10px 18px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.app-root[data-fullscreen-mode="true"] .board-grid-container {
+  --board-dim: min(calc(100vh - 195px), calc(100vw - 375px), 710px) !important;
+  width: var(--board-dim) !important;
+}
+
+.app-root[data-fullscreen-mode="true"][data-fs-history="hidden"] .board-grid-container {
+  --board-dim: min(calc(100vh - 195px), calc(100vw - 90px), 740px) !important;
+}
+
+.app-root[data-fullscreen-mode="true"] .vc-player-strip {
+  width: min(calc(100vh - 195px), calc(100vw - 375px), 710px) !important;
+}
+
+.app-root[data-fullscreen-mode="true"] .v32-stage-inner[data-view-mode="3d"] .vc-board-3d-container {
+  width: min(calc(100% - 46px), 900px) !important;
+  max-width: 900px !important;
+  height: min(calc(100vh - 235px), 650px) !important;
+}
+
+.app-root[data-fullscreen-mode="true"] .side-section.vc-right-rail.v32-dock {
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
+  padding: 12px;
+  overflow-y: auto;
+}
+
+/* Hide heavy secondary cards & clipped tabs in Fullscreen to stay truly distraction-free */
+.app-root[data-fullscreen-mode="true"] .pgn-card,
+.app-root[data-fullscreen-mode="true"] .learning-panel,
+.app-root[data-fullscreen-mode="true"] .v4-normal-extras,
+.app-root[data-fullscreen-mode="true"] .vc-rail-tabs,
+.app-root[data-fullscreen-mode="true"] .v32-eval-lines {
+  display: none !important;
+}
+
+/* Normal Mode stays clean & distraction-free by default */
+.v4-normal-extras > summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  background: var(--ds-surface-elevated);
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  color: var(--ds-text-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  list-style: none;
+}
+.v4-normal-extras > summary:hover {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent-text);
+}
+.v4-normal-extras[open] > summary {
+  margin-bottom: 10px;
+  border-color: var(--ds-accent);
+}
+
+/* Collapsible Mobile Move History Toggle */
+.v4-mobile-history-btn {
+  display: none;
+}
+
+/* Mobile Portrait Improvements (Android phones 320px–640px) */
+@media (max-width: 640px) {
+  .vc-game-header.v32-ribbon {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .vc-game-toolbar .ds-btn,
+  .vc-view-seg-btn {
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+  .v4-mobile-history-btn {
+    display: inline-flex;
+  }
+  .app-root[data-fullscreen-mode="true"] .app-main.v32-main {
+    grid-template-columns: 1fr !important;
+    overflow-y: auto;
+  }
+  .app-root[data-fullscreen-mode="true"] .board-grid-container {
+    --board-dim: min(calc(100vw - 24px), calc(100vh - 205px), 420px) !important;
+    width: var(--board-dim) !important;
+  }
+  .app-root[data-fullscreen-mode="true"] .vc-player-strip {
+    width: min(calc(100vw - 24px), 420px) !important;
+  }
+  .app-root[data-fullscreen-mode="true"] .side-section.vc-right-rail.v32-dock {
+    height: auto;
+    max-height: 45vh;
+    border-left: 0;
+    border-top: 1px solid var(--ds-border);
+  }
+  .voice-session-inner {
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+}
+
+/* Mobile Landscape Optimization (Phones rotated sideways, e.g. 740x360, 844x390) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .voice-session-bar {
+    min-height: 38px;
+  }
+  .v32-icon-rail {
+    display: none !important;
+  }
+  .app-shell.v32-shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+  }
+  .vc-game-header.v32-ribbon {
+    grid-column: 1 !important;
+    min-height: 40px;
+    padding: 4px 10px;
+    flex-wrap: nowrap;
+    justify-content: flex-start !important;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  .app-title.game-mode-heading,
+  .game-mode-label,
+  .vc-game-header .header-left,
+  .vc-game-header .brand-cluster {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .app-title.game-mode-heading {
+    font-size: 0.96rem;
+  }
+  .vc-game-toolbar {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    gap: 4px !important;
+  }
+  .vc-game-toolbar .ds-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .vc-right-rail .vc-rail-tabs button,
+  .vc-right-rail .vc-voice-tab,
+  .side-section.vc-right-rail.v32-dock button {
+    white-space: nowrap;
+  }
+  .vc-right-rail .voice-dock-header,
+  .vc-right-rail .v32-dock-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .saved-game-banner {
+    padding: 6px 10px !important;
+    font-size: 0.74rem;
+  }
+  .app-main.v32-main {
+    grid-column: 1 !important;
+    grid-template-columns: auto minmax(220px, 1fr) !important;
+    gap: 8px;
+    padding: 4px 8px !important;
+  }
+  .board-section.v32-stage {
+    padding: 4px !important;
+  }
+  .board-grid-container {
+    --board-dim: min(calc(100vh - 135px), 46vw) !important;
+    width: var(--board-dim) !important;
+  }
+  .vc-player-strip {
+    width: min(calc(100vh - 135px), 46vw) !important;
+    padding: 3px 6px;
+    font-size: 0.72rem;
+  }
+  .v32-eval-col {
+    display: none !important;
+  }
+  .side-section.vc-right-rail.v32-dock {
+    max-height: calc(100vh - 88px);
+    padding: 8px;
+    border-top: 0;
+    border-left: 1px solid var(--ds-border);
+  }
+}
+
+/* Comfortable touch targets for accessibility modes */
+.app-root[data-game-mode="physically-disabled"] .ds-btn,
+.app-root[data-game-mode="physically-disabled"] .vc-view-seg-btn {
+  min-height: 40px;
+}

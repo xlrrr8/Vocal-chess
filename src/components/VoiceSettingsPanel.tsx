@@ -22,6 +22,7 @@ import {
   speakWithKokoro,
 } from "../voice/kokoroAdapter";
 import type { KokoroProgressEvent } from "../voice/kokoroAdapter";
+import { VOICE_PERSONALITIES } from "../voice/voicePersonalities";
 
 const VoiceSettingsPanel: React.FC = () => {
   const { prefs, updateNarration } = usePreferences();
@@ -35,6 +36,7 @@ const VoiceSettingsPanel: React.FC = () => {
   const [kokoroState, setKokoroState] = useState(() => getKokoroRuntimeStatus().status);
   const [kokoroProgress, setKokoroProgress] = useState<KokoroProgressEvent | null>(null);
   const [kokoroMsg, setKokoroMsg] = useState("");
+  const [selectedPersonality, setSelectedPersonality] = useState(VOICE_PERSONALITIES[0].id);
 
   useEffect(() => {
     const refresh = () => setVoices(listEnglishVoices());
@@ -56,6 +58,46 @@ const VoiceSettingsPanel: React.FC = () => {
 
   return (
     <div className="vc-customizer-grid">
+      <div className="ds-card" style={{ gridColumn: "1 / -1" }}>
+        <h3 className="ds-card-title">Original Voice Personalities</h3>
+        <p className="ds-card-subtitle">
+          One-click original narration styles (no celebrity cloning). Applies accent, pacing, pitch, verbosity, and preferred neural voice automatically — works free with Browser SpeechSynthesis or opted-in Kokoro-82M.
+        </p>
+        <div className="v4-gallery-grid" role="radiogroup" aria-label="Voice personalities">
+          {VOICE_PERSONALITIES.map((p) => {
+            const active = selectedPersonality === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`v4-gallery-card ${active ? "v4-gallery-selected" : ""}`}
+                onClick={() => {
+                  setSelectedPersonality(p.id);
+                  updateNarration({
+                    accent: p.accent,
+                    rate: p.rate,
+                    pitch: p.pitch,
+                    verbosity: p.verbosity,
+                    voiceURI: "",
+                  });
+                  setKokoroOptIn((prev) => ({ ...prev, voiceId: p.kokoroVoiceId }));
+                  saveKokoroOptIn(kokoroOptIn.enabled, p.kokoroVoiceId);
+                  setFeedback(`Selected ${p.name} (${p.genderHint}, ${p.accentLabel}).`);
+                }}
+              >
+                <div className="v4-gallery-meta">
+                  <strong>{p.name}</strong>
+                  <span>{p.genderHint} · {p.rate.toFixed(2)}× · {p.verbosity}</span>
+                  <span>{p.description}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="ds-card">
         <h3 className="ds-card-title">Voice Engine &amp; Accent</h3>
         <p className="ds-card-subtitle">

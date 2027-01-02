@@ -50,6 +50,7 @@ import { parseCoach, suggestMove, explainMove, lesson, COACH_HELP } from "./begi
 import type { Difficulty } from "./beginnerCoach";
 import { playMoveSound, playCaptureSound, playCheckSound, playGameOverSound, playIllegalMoveSound } from "./sounds";
 import { parseVoiceToMove, normalizeTranscript, NLPResult } from "./nlp";
+import { isNaturalCancelMove, resolveRelationalMove } from "./chess/relationalNlp";
 
 const PIECE_NAMES: Record<string, string> = {
   p: "pawn", n: "knight", b: "bishop",
@@ -248,6 +249,9 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const navigate = useNavigate();
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsShowHistory, setFsShowHistory] = useState(true);
+  const lastAcceptedVoiceRef = useRef<{ key: string; fen: string; at: number } | null>(null);
   const [controlPrompt, setControlPrompt] = useState("");
   const pendingControl = useRef<{ action: Control; fen: string } | null>(null);
   const analysisTimerRef = useRef<number | undefined>(undefined);
@@ -832,10 +836,17 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       }
 
       const pending = pendingChoiceRef.current;
+      const answer = normalizeTranscript(transcript);
+      // Duplicate final-transcript guard: prevent stuttered or repeated recognition from double-moving
+      const nowMs = Date.now();
+      const prevVoice = lastAcceptedVoiceRef.current;
+      if (prevVoice && prevVoice.key === answer && prevVoice.fen === game.fen() && nowMs - prevVoice.at < 1400) {
+        return;
+      }
+
       if (pending && pending.fen !== game.fen()) clearClarification();
       else if (pending) {
-        const answer = normalizeTranscript(transcript);
-        if (/^(cancel|cancel move|no|never mind)$/.test(answer)) {
+        if (/^(cancel|cancel move|no|never mind)$/.test(answer) || isNaturalCancelMove(transcript)) {
           clearClarification();
           setPipelineResult(null);
           speak("Move cancelled. Say your next move.");
@@ -844,10 +855,23 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
         const chosen = answerChoice(transcript, pending.choices, game);
         if (chosen) {
           // A clarification is a new explicit confirmation, not a new guess.
-          if (applyVoiceMove(chosen, primary) && !accessibleMode && !announcesThisMove(game)) speak(describeMove(chosen));
+          if (applyVoiceMove(chosen, primary)) {
+            lastAcceptedVoiceRef.current = { key: answer, fen: game.fen(), at: nowMs };
+            if (!accessibleMode && !announcesThisMove(game)) speak(describeMove(chosen));
+          }
           return;
         }
         requestClarification(primary, pending.choices);
+        return;
+      }
+
+      // Natural cancellation phrase outside pending clarification requests safe confirmed undo
+      if (isNaturalCancelMove(transcript)) {
+        if (game.history().length > 0) {
+          requestControlConfirmation("undo");
+        } else {
+          sayAssistance("There is no move to cancel or undo yet.");
+        }
         return;
       }
 
@@ -903,13 +927,42 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
       }
 
 
+      // Spatial / relational natural-language move resolution (e.g. "move the knight next to my king")
+      if (candidates.size === 0) {
+        const relational = resolveRelationalMove(transcript, game);
+        if (relational && relational.kind === "single") {
+          const mv = relational.moves[0];
+          const relResult: NLPResult = {
+            ...primary,
+            action: "move",
+            parsedMove: mv,
+            parsedStr: `${mv.from} → ${mv.to}`,
+            interpretationFeedback: relational.description,
+          };
+          if (applyVoiceMove(mv, relResult)) {
+            lastAcceptedVoiceRef.current = { key: normalizeTranscript(transcript), fen: game.fen(), at: Date.now() };
+          }
+          return;
+        }
+        if (relational && relational.kind === "ambiguous") {
+          requestClarification(primary, relational.moves);
+          return;
+        }
+        if (relational && relational.kind === "none") {
+          sayAssistance(relational.description);
+          return;
+        }
+      }
+
       const choices = Array.from(candidates.values());
       const primaryMove = primary.action === "move" ? primary.parsedMove : undefined;
 
       if (choices.length === 1 && primaryMove &&
         moveKey(primaryMove) === moveKey(choices[0])) {
         // All legal interpretations agree with the primary transcript.
-        applyVoiceMove(choices[0], primary);
+        if (applyVoiceMove(choices[0], primary)) {
+          lastAcceptedVoiceRef.current = { key: normalizeTranscript(transcript), fen: game.fen(), at: Date.now() };
+        }
       } else if (choices.length > 0) {
         // Alternative-only or conflicting interpretations require consent.
         requestClarification(primary, choices);
@@ -1272,17 +1325,24 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     safeUpdateGame();
   };
 
+  useEffect(() => {
+    const syncFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", syncFs);
+    return () => document.removeEventListener("fullscreenchange", syncFs);
+  }, []);
+
   const changeFullscreen = async (enter: boolean, voice = false) => {
+    // Always activate distraction-free viewport fullscreen even if native Fullscreen API is blocked (e.g. iOS Safari)
+    setIsFullscreen(enter);
     try {
-      if (enter && !document.fullscreenElement) await document.documentElement.requestFullscreen();
-      if (!enter && document.fullscreenElement) await document.exitFullscreen();
+      if (enter && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+      if (!enter && document.fullscreenElement) await document.exitFullscreen?.();
       if (voice) sayAssistance(enter ? "Fullscreen enabled." : "Fullscreen closed.");
-    } catch (error) {
-      console.warn("Fullscreen unavailable:", error);
-      if (voice) sayAssistance("Your browser requires a button press or keyboard shortcut to enter fullscreen.");
+    } catch {
+      if (voice) sayAssistance(enter ? "Distraction-free fullscreen view enabled." : "Exited fullscreen view.");
     }
   };
-  const toggleFullscreen = () => { void changeFullscreen(!document.fullscreenElement); };
+  const toggleFullscreen = () => { void changeFullscreen(!isFullscreen); };
 
   const confirmLeaveGame = (target: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (moves.length > 0 && !gameRef.current.isGameOver()) {
@@ -1380,7 +1440,13 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   useEffect(() => () => window.clearTimeout(analysisTimerRef.current), []);
 
   return (
-    <div className="app-root" data-game-mode={mode} data-animations={prefs.appearance.animations ? "on" : "off"}>
+    <div
+      className="app-root"
+      data-game-mode={mode}
+      data-animations={prefs.appearance.animations ? "on" : "off"}
+      data-fullscreen-mode={isFullscreen ? "true" : "false"}
+      data-fs-history={fsShowHistory ? "shown" : "hidden"}
+    >
       {isGameOver && showModal && (
         <div className={`game-over-overlay cinematic-result ${winner ? "result-win" : "result-draw"}`}
           onKeyDown={event => {
@@ -1630,8 +1696,23 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             >
               Customize
             </button>
-            <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" onClick={toggleFullscreen}>
-              Fullscreen
+            {isFullscreen && (
+              <button
+                type="button"
+                className="ds-btn ds-btn-secondary ds-btn-sm"
+                aria-pressed={fsShowHistory}
+                onClick={() => setFsShowHistory((v) => !v)}
+              >
+                {fsShowHistory ? "Hide Moves" : "Show Moves"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`ds-btn ds-btn-sm ${isFullscreen ? "ds-btn-primary" : "ds-btn-ghost"}`}
+              aria-pressed={isFullscreen}
+              onClick={toggleFullscreen}
+            >
+              {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
             </button>
           </div>
         </header>
@@ -2069,47 +2150,57 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               </div>
               {pgnStatus && <p className="pgn-status" role="status">{pgnStatus}</p>}
             </section>}
-            {(rightTab === "all" || rightTab === "tools" || rightTab === "coach") && <LearningPracticePanel
-              profile={learningProfile}
-              exercise={activeExercise}
-              intelligenceMode={intelligenceMode}
-              providerStatus={providerStatus}
-              isAgentBusy={isAgentBusy}
-              syncStatusLabel={
-                !isAuthenticated
-                  ? "Local browser storage (Sign in for cloud sync)"
-                  : authBackend === "supabase"
-                    ? syncNotice || "Cloud Sync · Supabase"
-                    : "Local Account Storage"
-              }
-              developerMode={developerMode}
-              onToggleDeveloperMode={toggleDeveloperMode}
-              onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
-              onCancelAgent={cancelAgent}
-              onToggleEnabled={(enabled) => {
-                const next = { ...learningProfile, enabled };
-                setLearningProfile(next);
-                saveLearningProfile(next);
-              }}
-              onRequestReset={() => setPendingResetLearning(true)}
-              onStartPractice={() => setActiveExercise(selectNextExercise(learningProfile))}
-              onCompleteExercise={(ex) => {
-                const next = recordExerciseCompleted(learningProfile, ex.id);
-                setLearningProfile(next);
-                saveLearningProfile(next);
-                if (isAuthenticated) {
-                  const entry = {
-                    topic: "Practice Completed",
-                    summary: `Solved ${ex.title} (${ex.category}).`,
-                    sourceKind: "practice" as const,
-                  };
-                  recordAccountMemory(user.id, entry);
-                  void syncLearning(next);
-                  void syncMemory(entry);
-                }
-                recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
-              }}
-            />}
+            {(rightTab === "all" || rightTab === "tools" || rightTab === "coach") && (() => {
+              const panel = (
+                <LearningPracticePanel
+                  profile={learningProfile}
+                  exercise={activeExercise}
+                  intelligenceMode={intelligenceMode}
+                  providerStatus={providerStatus}
+                  isAgentBusy={isAgentBusy}
+                  syncStatusLabel={
+                    !isAuthenticated
+                      ? "Local browser storage (Sign in for cloud sync)"
+                      : authBackend === "supabase"
+                        ? syncNotice || "Cloud Sync · Supabase"
+                        : "Local Account Storage"
+                  }
+                  developerMode={developerMode}
+                  onToggleDeveloperMode={toggleDeveloperMode}
+                  onToggleIntelligenceMode={(m) => void setIntelligenceMode(m)}
+                  onCancelAgent={cancelAgent}
+                  onToggleEnabled={(enabled) => {
+                    const next = { ...learningProfile, enabled };
+                    setLearningProfile(next);
+                    saveLearningProfile(next);
+                  }}
+                  onRequestReset={() => setPendingResetLearning(true)}
+                  onStartPractice={() => setActiveExercise(selectNextExercise(learningProfile))}
+                  onCompleteExercise={(ex) => {
+                    const next = recordExerciseCompleted(learningProfile, ex.id);
+                    setLearningProfile(next);
+                    saveLearningProfile(next);
+                    if (isAuthenticated) {
+                      const entry = {
+                        topic: "Practice Completed",
+                        summary: `Solved ${ex.title} (${ex.category}).`,
+                        sourceKind: "practice" as const,
+                      };
+                      recordAccountMemory(user.id, entry);
+                      void syncLearning(next);
+                      void syncMemory(entry);
+                    }
+                    recordTelemetryEvent("exercise_completed", "info", `Completed ${ex.category} drill`);
+                  }}
+                />
+              );
+              return mode === "normal" && rightTab === "all" ? (
+                <details className="v4-normal-extras">
+                  <summary>Study, AI Status &amp; Learning History (optional)</summary>
+                  {panel}
+                </details>
+              ) : panel;
+            })()}
           </section>
         </main>
 

@@ -54,6 +54,7 @@ for (const file of [
   "src/engine/agentInterfaces.ts",
   "src/engine/uciParser.ts",
   "src/engine/tactics.ts",
+  "src/chess/relationalNlp.ts",
   "src/ChessEngine.ts",
   "src/engine/stockfishProvider.ts",
   "src/engine/engineManager.ts",

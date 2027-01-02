@@ -271,6 +271,22 @@ packages/ (future extraction)
 - **Build & Tests:** `typecheck` PASS (`0` errors), `vite build` PASS (`index` `178.71 kB` gzipped; lazy `ChessBoard3D` `256.89 kB` gzipped), `npm audit` **`0 vulnerabilities`**, `npm test` **17/17 Node suites passed**, `npm run test:e2e` **9/9 Chromium E2E passed**.
 - **Strict Isolation:** Production `main` (`v3.0.0`), database records, RLS policies, admin-only Preview AI, and atomic quotas remain completely untouched. Expenditure: **₹0**.
 
+---
+
+### Vocal Chess 4.0 — Natural Language, Voice Personalities, Distraction-Free Fullscreen & Mobile-First Update *(Complete — Preview Deployed)*
+- **Intelligent Natural-Language & Relational Moves (`src/chess/relationalNlp.ts`):** Pure, UI-independent deterministic helpers resolving natural phrasings (*"move the knight next to my king"*, *"move the pawn in front of my king"*, *"knight on the kingside"*, *"rook on the a file"*). Returns `single` / `ambiguous` / `none` strictly from `chess.js` legal moves — never guesses when ambiguous or executes illegal moves. Added `isNaturalCancelMove()` (fixed repeated lead-in phrases such as *"never mind undo"*) and `explainIllegalMove()` (honest reasons for checkmate, check, own-piece occupancy, wrong turn, blocked/pinned pieces).
+- **Conversational Agent Intent Routing (`src/agents/chess/`):** Added `opponent_last` target on `previous_move` and `illegal_move_reason` intent inside `types.ts`, `intentRouter.ts` (fixed apostrophe-to-space normalization for *"opponent's last move"*), and `agents.ts`.
+- **Duplicate-Move Prevention (`src/Game.tsx`):** Added `lastAcceptedVoiceRef` (`1400 ms` identical final-transcript guard against the same FEN) alongside existing TTS echo guards and bounded provider retries.
+- **5 Original Voice Personalities (`src/voice/voicePersonalities.ts`, `src/components/VoiceSettingsPanel.tsx`):** Added non-celebrity personas spanning male/female Indian English (`en-IN`), US English (`en-US`), and UK English (`en-GB`): *Calm Arbiter*, *Warm Coach*, *Crisp Commentator*, *Classic Analyst*, and *Patient Mentor* — applying accent, speed, pitch, verbosity, and Kokoro-82M voice mapping in one click with free Browser `SpeechSynthesis` fallback.
+- **Distraction-Free Fullscreen & Mobile-First Redesign (`src/design-system/v4-fullscreen.css`, `src/Game.tsx`):** Implemented `data-fullscreen-mode="true"` (native Fullscreen API + viewport fallback), hiding icon rail, footer, PGN, learning panel, eval lines, and clipped tabs in fullscreen. Centered giant 2D/3D board with `Opponent`/`You` strips fully above the fold at `1440×900`, compact `290 px` right move ledger, `Hide Moves`/`Show Moves` toggle, and `Exit Fullscreen`. Added Normal-mode collapsible `<details className="v4-normal-extras">` wrapper, comfortable `36–40 px` touch targets, and dedicated **mobile portrait (`360×740`) & mobile landscape (`740×360`)** layouts (single unclipped scrollable landscape toolbar row).
+- **Verification & Visual QA:**
+  - `npm run typecheck`: PASS (`0` errors).
+  - `npm run build`: PASS (`index` `181.67 kB` gzipped; lazy `ChessBoard3D` `256.89 kB` gzipped; `index.css` `20.49 kB` gzipped).
+  - `npm test`: **18/18 Node suites passed** (including new `tests/v4-nlu-fs.cjs` `6/6` and updated transpiler lists across `agents.cjs`, `milestone32.cjs`, `milestone33.cjs`, `milestone4.cjs`, `v3-conversational.cjs`).
+  - `npm run test:e2e`: **9/9 Chromium Playwright tests passed**.
+  - `scripts/capture-fullscreen-mobile.mjs`: 6 real Chromium screenshots in `docs/screenshots/v4-nlu-fs/` — **`NLU_FS_CHECKS`: 5/5 `overflow: false`**, **`NLU_FS_ERRORS=[]`**, desktop fullscreen 2D/3D and mobile landscape toolbar visually verified unclipped.
+- **Constraints & Safety:** ₹0 expenditure, `main` (`v3.0.0`) and Production (`https://vocal-chess.pages.dev`) untouched, `PUBLIC_AI_ENABLED="false"` in production. Physical microphone/echo, real Android touch device, screen-reader announcements, and live browser Kokoro-82M `~86 MB` download remain honestly listed as unverified manual checks.
+
 
 
 

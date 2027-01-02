@@ -118,7 +118,21 @@ export class ChessIntentRouter implements IntentRouter<ChessStateSnapshot, Chess
       return { kind: "piece_status", piece: PIECE_WORDS[pieceMatch[1]] };
     }
 
-    // 5. Previous / player's previous move questions (including natural incomplete forms like "explain last")
+    // 5. Previous / player's / opponent's previous move questions (including natural incomplete forms)
+    if (
+      /(?:opponent|black|white|computer|ai)(?:\s+s|'s)?\s+(?:last|previous|latest)\s+move/.test(
+        text
+      ) ||
+      /\btheir\s+(?:last|previous|latest)\s+move/.test(text) ||
+      /^(?:what did (?:my opponent|the computer|they|black|white) (?:just )?(?:play|move)|what was (?:my opponent|the computer)(?:\s+s|'s)? (?:last|previous) move)$/.test(
+        text
+      )
+    ) {
+      return { kind: "previous_move", target: "opponent_last" };
+    }
+    if (/(?:why is (?:this|that|my|the)?\s*(?:move)?\s*illegal|why can\s*t i (?:play|make) (?:this|that)(?: move)?|why (?:is that|was that) not legal|illegal move reason)/.test(text)) {
+      return { kind: "illegal_move_reason", raw: input };
+    }
     if (
       /^(?:what happened (?:in|on|with) my (?:last|previous)(?: move)?|explain my (?:last|previous)(?: move)?|my (?:last|previous)(?: move)?|why did i play that|how was my (?:last|previous)(?: move)?)$/.test(
         text

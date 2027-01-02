@@ -7,6 +7,7 @@ import "./design-system/v31-overrides.css";
 import "./design-system/v32-workspace.css";
 import "./design-system/v4-3d.css";
 import "./design-system/v4-app.css";
+import "./design-system/v4-fullscreen.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
