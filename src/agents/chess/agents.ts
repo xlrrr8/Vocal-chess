@@ -13,7 +13,7 @@ import { CONTROL_HELP } from "../../handsFreeCommands";
 import { formatEngineScore, scoreToComparableCp } from "../../engine/uciParser";
 import { detectAllTactics } from "../../engine/tactics";
 import { explainIllegalMove } from "../../chess/relationalNlp";
-import { buildGroundedSemanticAnswer, classifySemanticIntent } from "./semanticClassifier";
+import { buildGroundedSemanticAnswer, classifySemanticIntent, simplifyForBeginner } from "./semanticClassifier";
 import type { DetectedMotif } from "../../engine/tactics";
 import type { EngineEvalResult } from "../../engine/types";
 import type { PositionSummary } from "../../engine/agentInterfaces";
@@ -526,7 +526,11 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       if (!memorySnapshot.lastResponseText) {
         return ok(this.id, intent.kind, "Ask a question first, then I can explain it more simply.", []);
       }
-      const simplified = memorySnapshot.lastSimpleText || memorySnapshot.lastResponseText;
+      const candidateSimple = memorySnapshot.lastSimpleText || "";
+      const simplified =
+        candidateSimple && candidateSimple.trim() !== memorySnapshot.lastResponseText.trim()
+          ? candidateSimple
+          : simplifyForBeginner(memorySnapshot.lastResponseText);
       return ok(
         this.id,
         intent.kind,
@@ -632,7 +636,11 @@ export const coachingAgent: Agent<ChessStateSnapshot, ChessIntent> = {
       const classification = classifySemanticIntent(intent.raw);
       let evalHint: string | null = null;
       const wantsEval = classification.concepts.some(
-        (c) => c.concept === "position_eval" || c.concept === "better_move_advice"
+        (c) =>
+          c.concept === "position_eval" ||
+          c.concept === "better_move_advice" ||
+          c.concept === "material_vs_safety" ||
+          c.concept === "choice_comparison"
       );
       if (wantsEval && (state.hintsEnabled || state.mode !== "beginner")) {
         const collab = await request.collaborate("analysis-agent", {

@@ -3,8 +3,7 @@ import { Chess } from "chess.js";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../platform/auth/AuthContext";
-import { createChessOrchestrator } from "../agents/chess/createChessOrchestrator";
-import type { ChessAgentSystem } from "../agents/chess/createChessOrchestrator";
+import { ChessConversationService } from "../agents/chess/conversationService";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { loadAccountMemory, summarizeMemoryForAgent } from "../platform/memory/accountMemory";
@@ -18,10 +17,10 @@ interface ChatMsg {
 
 const SUGGESTIONS = [
   "I'm new to chess. Why should I bring my knights out before moving my queen, and what should I watch for on the next turn?",
-  "How to castle",
-  "Explain my mistakes like a beginner",
-  "Based on my previous games, what should I practice today?",
+  "If I grab a free pawn but my opponent gets to attack my king, how do I decide whether the trade is worth it?",
+  "I can push the pawn in front of my king two squares or develop a knight. Which is better here, and why?",
   "Explain that more simply",
+  "How to castle",
   "Any threats?",
 ];
 
@@ -29,9 +28,9 @@ const AssistantPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const sysRef = useRef<ChessAgentSystem | null>(null);
-  if (!sysRef.current) {
-    sysRef.current = createChessOrchestrator(() => null);
+  const serviceRef = useRef<ChessConversationService | null>(null);
+  if (!serviceRef.current) {
+    serviceRef.current = new ChessConversationService(() => null);
   }
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
@@ -47,7 +46,7 @@ const AssistantPage: React.FC = () => {
   }, []);
 
   const clearChat = () => {
-    sysRef.current = createChessOrchestrator(() => null);
+    serviceRef.current?.clearMemory();
     setMessages([
       {
         id: `welcome_${Date.now()}`,
@@ -81,12 +80,17 @@ const AssistantPage: React.FC = () => {
         paused: false,
         learningProfile: loadLearningProfile(),
       };
-      const sys = sysRef.current!;
-      const res = await sys.orchestrator.handle({ input: text, state: snap, getCurrentState: () => snap });
+      const res = await serviceRef.current!.ask(text, snap, () => snap);
       const mem = isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 2) : [];
       const memNote = mem.length && /practice|mistake/i.test(text) ? ` (Account memory: ${mem[0]})` : "";
-      const isSemantic = res.intentKind === "semantic_question";
-      const methodLabel = isSemantic ? "Rule-based semantic" : "Rule-based deterministic";
+      const methodLabel =
+        res.provenance === "model-grounded"
+          ? "Model-grounded (Groq)"
+          : res.provenance === "clarification"
+          ? "Clarification requested"
+          : res.provenance === "rule-based-semantic"
+          ? "Rule-based semantic"
+          : "Rule-based deterministic";
       setMessages((prev) => [
         ...prev,
         {

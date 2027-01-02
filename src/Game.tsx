@@ -2028,11 +2028,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
             </div>
             <div className="ds-tabs vc-rail-tabs" role="tablist" aria-label="Game panel view">
               {([
-                { id: "all", label: "Overview" },
-                { id: "moves", label: "Moves" },
-                { id: "coach", label: "Coach" },
-                { id: "tools", label: "PGN & Study" },
-              ] as const).map((t) => (
+                { id: "all" as const, label: "Overview" },
+                { id: "moves" as const, label: "Moves" },
+                ...(beginnerMode
+                  ? [{ id: "coach" as const, label: "Coach" }]
+                  : accessibleMode
+                    ? [{ id: "coach" as const, label: "Access" }]
+                    : []),
+                { id: "tools" as const, label: "PGN & Study" },
+              ]).map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -2045,7 +2049,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                 </button>
               ))}
             </div>
-            {handsFreeMode && (
+            {handsFreeMode && (rightTab === "all" || rightTab === "coach") && (
               <section className="card handsfree-card" aria-labelledby="handsfree-title">
                 <h2 id="handsfree-title" className="card-title">Hands-free controls</h2>
                 <p>Speak a move or a game command. The microphone stays connected while changing pages.</p>
@@ -2076,7 +2080,7 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
               </div>
             )}
             {!accessibleMode && assistanceText && <p className="assistance-output" role="status">{assistanceText}</p>}
-            {accessibleMode && (
+            {accessibleMode && (rightTab === "all" || rightTab === "coach") && (
               <section className="card assistance-card" aria-labelledby="assistance-title">
                 <div className="card-header">
                   <h2 id="assistance-title" className="card-title">Voice assistance</h2>
@@ -2117,6 +2121,15 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
                   <button onClick={clearClarification} className="ghost-btn danger">Cancel</button>
                 </div>
               </div>
+            )}
+            {!beginnerMode && !accessibleMode && rightTab === "coach" && (
+              <section className="card pgn-card" aria-label="Coach note">
+                <p className="analysis-note" style={{ margin: 0 }}>
+                  Live coaching is turned off in distraction-free Normal mode. Switch to{" "}
+                  <Link to="/game/beginner" style={{ color: "var(--ds-accent-text)" }}>Beginner Mode</Link> or open the{" "}
+                  <Link to="/assistant" style={{ color: "var(--ds-accent-text)" }}>AI Assistant</Link>.
+                </p>
+              </section>
             )}
             {beginnerMode && (rightTab === "all" || rightTab === "coach") && <BeginnerPanel
               difficulty={difficulty} onDifficulty={setDifficulty}

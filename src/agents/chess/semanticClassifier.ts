@@ -11,9 +11,12 @@
 import { Chess } from "chess.js";
 import type { Move, PieceSymbol, Square } from "chess.js";
 import { detectAllTactics } from "../../engine/tactics";
+import { resolveRelationalMove } from "../../chess/relationalNlp";
 import type { LearningProfile } from "../../learning/learningProfile";
 
 export type ChessConcept =
+  | "material_vs_safety"
+  | "choice_comparison"
   | "opening_development"
   | "queen_timing"
   | "next_turn_watch"
@@ -483,6 +486,68 @@ const CONCEPT_RULES: ConceptRule[] = [
     threshold: 2.3,
   },
   {
+    concept: "material_vs_safety",
+    tokens: {
+      grab: 2.2,
+      free: 1.8,
+      poison: 2.6,
+      trade: 2.0,
+      worth: 2.0,
+      decide: 2.0,
+      risk: 2.0,
+      cost: 1.9,
+      attack: 1.8,
+      king: 1.6,
+      safe: 1.8,
+      expose: 2.2,
+      initiative: 2.4,
+      counterplay: 2.2,
+      sacrifice: 2.2,
+      tempo: 1.8,
+      greedy: 2.2,
+      pawn: 0.7,
+      material: 2.2,
+    },
+    boostIfAll: [
+      { req: ["pawn", "attack"], bonus: 2.0 },
+      { req: ["attack", "king"], bonus: 2.4 },
+      { req: ["free", "king"], bonus: 2.2 },
+      { req: ["trade", "worth"], bonus: 1.8 },
+      { req: ["grab", "king"], bonus: 2.0 },
+      { req: ["material", "safe"], bonus: 2.0 },
+      { req: ["sacrifice", "attack"], bonus: 2.0 },
+    ],
+    threshold: 4.1,
+  },
+  {
+    concept: "choice_comparison",
+    tokens: {
+      which: 2.0,
+      better: 1.8,
+      compare: 2.2,
+      between: 1.8,
+      instead: 2.0,
+      rather: 1.9,
+      versus: 2.2,
+      choose: 1.9,
+      option: 1.9,
+      prefer: 1.9,
+      develop: 0.9,
+      push: 1.0,
+      knight: 0.7,
+      bishop: 0.7,
+      pawn: 0.7,
+      queen: 0.7,
+      here: 0.8,
+    },
+    boostIfAll: [
+      { req: ["which", "better"], bonus: 2.6 },
+      { req: ["choose", "between"], bonus: 2.2 },
+      { req: ["instead", "move"], bonus: 1.6 },
+    ],
+    threshold: 3.2,
+  },
+  {
     concept: "promotion_endgame",
     tokens: {
       promot: 2.8,
@@ -688,9 +753,38 @@ export function buildGroundedSemanticAnswer(params: {
   const activeConcepts = new Set<ChessConcept>(
     classification.concepts.slice(0, 4).map((c) => c.concept)
   );
+  // Prevent generic piece-value fallback from drowning out real tradeoff/choice reasoning.
+  if (activeConcepts.has("material_vs_safety")) {
+    activeConcepts.delete("piece_comparison");
+  }
+  if (activeConcepts.has("choice_comparison") && activeConcepts.size > 1) {
+    // Keep choice comparison primary alongside safety/eval, not drowned by generic rules.
+    activeConcepts.delete("illegal_or_rules");
+  }
 
   const paragraphs: string[] = [];
   const facts: string[] = [];
+
+  if (activeConcepts.has("material_vs_safety")) {
+    const castleNote = dev.canCastle.length
+      ? `Castling is legally available right now (${dev.canCastle.join(" or ")}).`
+      : "Your king does not have a legal castling escape on this turn.";
+    const tactics = detectAllTactics(fen);
+    const liveRisk = tactics.length
+      ? `On the current board, watch: ${tactics[0].description}`
+      : "No immediate hanging piece or confirmed pin is present right now, so evaluate the position *after* the capture.";
+    facts.push(`Material vs king-safety tradeoff check. ${castleNote}`);
+    if (tactics.length) facts.push(tactics[0].description);
+    paragraphs.push(
+      `Don't judge a pawn grab by point value alone — compare the gain against the attack your opponent gets. Ask four concrete checks before taking: (1) After you capture, does your opponent gain forcing checks or mating threats? (2) Does taking open a file or diagonal toward your king? (3) How many free turns ("tempos") do they win while your capturing piece has to retreat? (4) Can you castle or trade queens to survive the attack? If the answer to (1) or (2) is yes and you can't quickly defend, leave the pawn. ${castleNote} ${liveRisk}`
+    );
+  }
+
+  if (activeConcepts.has("choice_comparison")) {
+    const cmp = compareNaturalCandidates(params.rawInput, game, playerColor, evalHint);
+    facts.push(...cmp.facts);
+    paragraphs.push(cmp.text);
+  }
 
   if (classification.isBeginnerPersona && (activeConcepts.has("queen_timing") || activeConcepts.has("opening_development"))) {
     paragraphs.push("Great beginner question.");
@@ -819,7 +913,7 @@ export function buildGroundedSemanticAnswer(params: {
   }
 
   const text = paragraphs.join(" ");
-  const simpleText = paragraphs.slice(0, 2).join(" ") || text;
+  const simpleText = simplifyForBeginner(text, paragraphs);
   return {
     text,
     simpleText,
@@ -829,4 +923,175 @@ export function buildGroundedSemanticAnswer(params: {
     method: "rule-based-semantic",
     needsClarification: false,
   };
+}
+
+function describeCandidateImpact(game: Chess, move: Move, color: "w" | "b"): {
+  score: number;
+  reasons: string[];
+} {
+  const reasons: string[] = [];
+  let score = 0;
+  const center = ["e4", "d4", "e5", "d5"];
+  const nearCenter = ["c3", "f3", "c6", "f6", "d3", "e3", "d6", "e6"];
+  const backRank = color === "w" ? "1" : "8";
+
+  if (center.includes(move.to)) {
+    score += 2.2;
+    reasons.push(`claims the central square ${move.to}`);
+  } else if (nearCenter.includes(move.to)) {
+    score += 1.4;
+    reasons.push(`fights for the center from ${move.to}`);
+  }
+  if ((move.piece === "n" || move.piece === "b") && move.from[1] === backRank) {
+    score += 2.0;
+    reasons.push(`develops a ${move.piece === "n" ? "knight" : "bishop"} from the back rank`);
+  }
+  if (move.piece === "p" && ["e", "d"].includes(move.from[0])) {
+    score += 1.6;
+    reasons.push(`opens lines for your bishop and queen`);
+  }
+  if (move.san.startsWith("O-O")) {
+    score += 2.5;
+    reasons.push("tucks your king to safety and activates a rook");
+  }
+
+  // Test immediate opponent forcing checks after this candidate
+  const nextGame = new Chess(game.fen());
+  try {
+    nextGame.move({ from: move.from, to: move.to, ...(move.promotion ? { promotion: move.promotion } : {}) });
+    const oppChecks = nextGame.moves().filter((m) => m.includes("+") || m.includes("#"));
+    if (oppChecks.length > 0) {
+      score -= 1.2;
+      reasons.push(`allows opponent check(s) (${oppChecks.slice(0, 2).join(", ")})`);
+    }
+    const directCaptures = nextGame.moves({ verbose: true }).filter((m) => m.to === move.to && m.captured);
+    if (directCaptures.length > 0) {
+      score -= 1.0;
+      reasons.push(`can be attacked immediately by ${directCaptures[0].san}`);
+    }
+  } catch {
+    // ignore invalid copy
+  }
+
+  return { score, reasons };
+}
+
+function resolveCandidateFromPhrase(clause: string, game: Chess): Move | null {
+  const rel = resolveRelationalMove(clause, game);
+  if (rel && rel.moves.length > 0) {
+    // If phrase explicitly asks for "two squares", prefer 2-square pawn push
+    if (/\btwo\s+squares?\b|\b2\s+squares?\b/i.test(clause)) {
+      const twoSq = rel.moves.find((m) => m.piece === "p" && Math.abs(Number(m.to[1]) - Number(m.from[1])) === 2);
+      if (twoSq) return twoSq;
+    }
+    return rel.moves[0];
+  }
+
+  const lower = clause.toLowerCase();
+  const legal = game.moves({ verbose: true });
+  const backRank = game.turn() === "w" ? "1" : "8";
+  if (/\b(?:develop|bring out|move)\b.*\b(?:knight|horse)\b|\b(?:a|my|the)\s+(?:knight|horse)\b/.test(lower)) {
+    const devKnights = legal.filter(
+      (m) => m.piece === "n" && m.from[1] === backRank && ["f3", "c3", "f6", "c6"].includes(m.to)
+    );
+    if (devKnights.length) return devKnights[0];
+  }
+  if (/\b(?:develop|bring out|move)\b.*\bbishop\b/.test(lower)) {
+    const devB = legal.filter((m) => m.piece === "b" && m.from[1] === backRank);
+    if (devB.length) return devB[0];
+  }
+  if (/\bcastle\b/.test(lower)) {
+    const castle = legal.find((m) => m.san.startsWith("O-O"));
+    if (castle) return castle;
+  }
+  const sanMatch = legal.find((m) => new RegExp(`\\b${m.san.replace("+", "\\+")}\\b`).test(clause));
+  return sanMatch ?? null;
+}
+
+function compareNaturalCandidates(
+  rawInput: string,
+  game: Chess,
+  color: "w" | "b",
+  evalHint?: string | null
+): { text: string; facts: string[] } {
+  // Split around " or " / " vs " / " versus " / " instead of "
+  const options = rawInput
+    .replace(/\?.*$/, "")
+    .split(/\s+(?:or|versus|vs\.?|instead of)\s+/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 4);
+
+  const matched: Move[] = [];
+  for (const opt of options.slice(0, 3)) {
+    const m = resolveCandidateFromPhrase(opt, game);
+    if (m && !matched.some((x) => x.san === m.san)) matched.push(m);
+  }
+
+  if (matched.length >= 2) {
+    const a = matched[0];
+    const b = matched[1];
+    const evalA = describeCandidateImpact(game, a, color);
+    const evalB = describeCandidateImpact(game, b, color);
+    const preferred = evalA.score > evalB.score ? a : evalB.score > evalA.score ? b : null;
+    const verdict = preferred
+      ? `${preferred.san} slightly edges ahead on basic opening criteria here.`
+      : `Both ${a.san} and ${b.san} are healthy developing moves — pick the one that fits your plan.`;
+    const text = `Comparing ${a.san} vs ${b.san}: ${a.san} ${evalA.reasons.join(" and ") || "is legal"}. Meanwhile, ${b.san} ${evalB.reasons.join(" and ") || "is legal"}. ${verdict}${evalHint ? ` ${evalHint}` : ""}`;
+    return {
+      text,
+      facts: [
+        `Candidate ${a.san}: ${evalA.reasons.join("; ") || "legal move"}.`,
+        `Candidate ${b.san}: ${evalB.reasons.join("; ") || "legal move"}.`,
+        verdict,
+      ],
+    };
+  }
+
+  if (matched.length === 1) {
+    const a = matched[0];
+    const evalA = describeCandidateImpact(game, a, color);
+    const text = `I matched ${a.san} from your question (${evalA.reasons.join(" and ") || "legal move"}), but couldn't uniquely identify the second option in this position. Name the exact alternative square or piece (for example, "${a.san} or Nf3") so I can compare both cleanly.${evalHint ? ` ${evalHint}` : ""}`;
+    return {
+      text,
+      facts: [`Matched candidate ${a.san}; second option unclear.`],
+    };
+  }
+
+  return {
+    text: `To compare two moves accurately in this position, check which option (1) controls the center, (2) develops a new piece toward active squares, (3) keeps your king safe and closer to castling, and (4) avoids giving your opponent forcing checks or free captures.${evalHint ? ` ${evalHint}` : ""}`,
+    facts: ["General candidate-comparison criteria applied (no unique legal pair extracted)."],
+  };
+}
+
+/**
+ * Produces a genuinely shorter, plain-language beginner rewrite of ANY coaching answer.
+ * Guarantees the simplified version is meaningfully distinct from the original text.
+ */
+export function simplifyForBeginner(fullText: string, paragraphs?: string[]): string {
+  const base = (paragraphs && paragraphs[0] ? paragraphs[0] : fullText)
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\bcentipawns?\b/gi, "small advantage points")
+    .replace(/\bMultiPV\b/gi, "top move comparison")
+    .replace(/\bminor pieces?\b/gi, "knights or bishops")
+    .replace(/\bundeveloped\b/gi, "still waiting on their starting squares")
+    .replace(/\bback rank\b/gi, "starting row")
+    .replace(/\binitiative\b/gi, "attack")
+    .replace(/\btempos?\b/gi, "free turns")
+    .replace(/\bforcing checks?\b/gi, "attacks on your king")
+    .replace(/\bcounterplay\b/gi, "fighting back")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const sentences = base.split(/(?<=[.!?])\s+/).filter(Boolean);
+  let shortened = sentences.slice(0, 2).join(" ");
+
+  // Strip generic lead-in if too similar, or distill into one crisp plain sentence
+  if (!shortened || shortened.length >= fullText.length * 0.85 || shortened === fullText.trim()) {
+    const first = (sentences[0] || base).replace(/^(?:Great beginner question\.|Don't judge[^—]+—)\s*/i, "").trim();
+    const compact = first.split(/[;:]/)[0].trim();
+    shortened = compact.length < fullText.length
+      ? `In short: ${compact}${compact.endsWith(".") ? "" : "."}`
+      : `In short: ${first.slice(0, 120).trim()}${first.length > 120 ? "..." : ""}`;
+  }
+  return shortened;
 }

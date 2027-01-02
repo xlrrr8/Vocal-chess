@@ -223,7 +223,7 @@ describe("Vocal Chess 4.0 — Fullscreen Overlays, Mic, Coach Separation & Brand
     assert.match(settingsSrc, /vocal-chess-dev-mode/);
     assert.doesNotMatch(gameSrc, /Vocal Chess 3\.2/);
     assert.match(gameSrc, /Vocal Chess 4\.0/);
-    assert.match(assistantSrc, /useRef<ChessAgentSystem/);
+    assert.match(assistantSrc, /useRef<ChessConversationService/);
     assert.match(assistantSrc, /Rule-based semantic/);
   });
 });

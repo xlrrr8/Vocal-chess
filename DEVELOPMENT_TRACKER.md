@@ -297,6 +297,19 @@ packages/ (future extraction)
 - **Verification:** `npm run typecheck` PASS, `npm run build` PASS, `npm test` **19/19 Node suites PASS** (including new `tests/v4-acceptance.cjs` `6/6` and updated `tests/v3-hybrid-security.cjs`), `npm run test:e2e` **9/9 Chromium E2E PASS**, `npm audit --audit-level=moderate` **`0 vulnerabilities`**, and `scripts/verify-v4-acceptance.mjs` real DOM checks (`displacementPx: 0`, `bottomStripBottom: 894.8 px`, `micVisible: true` across desktop/landscape/portrait, `overflow: false`, `ACCEPTANCE_ERRORS=[]`).
 - **Constraints:** ₹0 expenditure, `main` (`v3.0.0`) untouched, `PUBLIC_AI_ENABLED="false"` in production.
 
+---
+
+### Vocal Chess 4.0 — Unified Conversational Service, Choice Comparison & Real Simplification *(Complete — Preview Deployed)*
+- **Shared Reusable Service (`src/agents/chess/conversationService.ts`):** Unified standalone `AssistantPage.tsx`, in-game `useChessAgents.ts` (`askCoach` + voice), and future platform reuse behind one UI-independent `ChessConversationService` wrapping persistent `SessionMemory`, `EvaluationCache`, `HybridModelService`, tool call tracking (`toolsCalled`), stale-position fingerprinting, and honest provenance labels (`rule-based-semantic`, `rule-based-deterministic`, `model-grounded`, `clarification`).
+- **Fixed Root Cause of Beginner Coach Failures:** `READ_ONLY_QUERY_INTENTS` now includes `semantic_question` and `illegal_move_reason` (previously omitted from `AGENT_QUERY_INTENTS` in `useChessAgents.ts`, which caused Beginner mode `askCoach` to discard semantic answers).
+- **Tradeoff, Candidate-Choice & Simplification Reasoning (`src/agents/chess/semanticClassifier.ts`, `src/agents/chess/agents.ts`):**
+  - Added `material_vs_safety` (suppressing generic piece-value fallback when king attack/tempo tradeoffs are asked).
+  - Added `choice_comparison` extracting concrete legal options from `"X or Y"` phrasing via `chess.js` + `resolveRelationalMove` (verified: `e4` vs `Nc3`) and scoring center control, development, line opening, and opponent forcing replies.
+  - Added `simplifyForBeginner()` ensuring `"Explain that more simply"` always returns a genuinely shorter, jargon-free rewrite (never echoes prior response verbatim).
+- **Normal Mode Empty Coach Tab Fixed (`src/Game.tsx`):** Hides the `Coach` tab in Normal mode (`Overview | Moves | PGN & Study` only), labels it `Access` in accessibility modes, and includes an explicit fallback notice if reached directly.
+- **Honest Unseen-Question Evidence (`tests/v4-unseen-nlu.cjs`):** Both live-review failures + `"Explain that more simply"` pass cleanly offline; 4 brand-new open-ended unseen questions explicitly demonstrated the structural ceiling of rule-based semantic scoring (confirming Groq `openai/gpt-oss-20b` — already active admin-only on Preview — is the right primary model for open-ended prose).
+- **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **20/20 Node suites PASS**, `npm run test:e2e` **9/9 Chromium E2E PASS**, live Preview `/api/health` (`coachConfigured: true`, `adminOnlyAi: true`, `atomicQuotaMode: supabase-rpc`), Production `/api/health` (`publicAiEnabled: false`). Expenditure: **₹0**.
+
 
 
 
