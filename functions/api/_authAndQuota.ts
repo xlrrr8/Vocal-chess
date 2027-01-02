@@ -33,7 +33,7 @@ export const DEFAULT_COACH_QUOTAS: QuotaLimits = {
   ipRpm: 3,
   maxGlobalInFlight: 2,
   maxUserInFlight: 1,
-  maxOutputTokens: 220,
+  maxOutputTokens: 768, // Safe headroom for reasoning tokens (reasoning_effort: "low") + concise JSON output
 };
 
 // Local unit-test / burst-defense state (NOT used as the sole global cap in production!).

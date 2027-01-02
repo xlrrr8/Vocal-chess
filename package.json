@@ -33,11 +33,12 @@
     "test:v43": "node tests/v4-nlu-fs.cjs",
     "test:v44": "node tests/v4-acceptance.cjs",
     "test:v45": "node tests/v4-unseen-nlu.cjs",
+    "test:v46": "node tests/v4-hybrid-e2e.cjs",
     "test:supabase": "node tests/v3-supabase-live.cjs",
     "verify:live": "node scripts/verify-live-v3.mjs",
     "test:integration": "node tests/integration.cjs",
     "test:e2e": "playwright test",
-    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:conv && npm run test:hybrid && npm run test:final && npm run test:v31 && npm run test:v32 && npm run test:v4 && npm run test:v42 && npm run test:v43 && npm run test:v44 && npm run test:v45 && npm run test:integration"
+    "test": "npm run test:voice && npm run test:milestone2 && npm run test:stockfish && npm run test:agents && npm run test:milestone32 && npm run test:milestone33 && npm run test:milestone4 && npm run test:edge && npm run test:v3 && npm run test:conv && npm run test:hybrid && npm run test:final && npm run test:v31 && npm run test:v32 && npm run test:v4 && npm run test:v42 && npm run test:v43 && npm run test:v44 && npm run test:v45 && npm run test:v46 && npm run test:integration"
   },
   "dependencies": {
     "@react-three/drei": "9.122.0",

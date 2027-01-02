@@ -23,8 +23,8 @@ import {
 const DEFAULT_REMOTE_BUDGET: ProviderBudget = {
   maxRequestsPerMinute: 8,
   maxRequestsPerDay: 80,
-  maxOutputTokens: 220,
-  timeoutMs: 10000,
+  maxOutputTokens: 768,
+  timeoutMs: 14000,
 };
 
 export class DeterministicFallbackProvider implements ModelProvider {
@@ -84,6 +84,11 @@ export class RemoteProxyModelProvider implements ModelProvider {
   private publicAiEnabled = false;
   private available = false;
   private lastError = "";
+  private lastOutcome: "none" | "ok" | "error" = "none";
+  private lastModelId = "";
+  private lastHttpStatus: number | undefined;
+  private lastErrorCode = "";
+  private lastLatencyMs: number | undefined;
   private activeAbort: AbortController | null = null;
 
   constructor(endpoint = "/api/coach", budget: Partial<ProviderBudget> = {}) {
@@ -145,6 +150,11 @@ export class RemoteProxyModelProvider implements ModelProvider {
       enabled: this.available,
       cooldownSeconds: this.budget.getCooldownSeconds(),
       remainingToday: this.budget.getRemainingToday(),
+      lastOutcome: this.lastOutcome,
+      ...(this.lastModelId ? { lastModelId: this.lastModelId } : {}),
+      ...(typeof this.lastHttpStatus === "number" ? { lastHttpStatus: this.lastHttpStatus } : {}),
+      ...(this.lastErrorCode ? { lastErrorCode: this.lastErrorCode } : {}),
+      ...(typeof this.lastLatencyMs === "number" ? { lastLatencyMs: this.lastLatencyMs } : {}),
       ...(this.lastError ? { lastError: this.lastError } : {}),
     };
   }
@@ -240,36 +250,53 @@ export class RemoteProxyModelProvider implements ModelProvider {
       }
 
       if (!res.ok) {
-        this.lastError = String(payload.error || `HTTP ${res.status}`);
+        const codeStr = typeof payload.code === "string" ? payload.code : "";
+        const upStatus = typeof payload.upstreamStatus === "number" ? ` (Groq ${payload.upstreamStatus})` : "";
+        const upCode = typeof payload.upstreamCode === "string" ? ` ${payload.upstreamCode}` : "";
+        const diag = `${payload.error || `HTTP ${res.status}`}${codeStr ? ` [${codeStr}]` : ""}${upStatus}${upCode}`.trim();
+        this.lastOutcome = "error";
+        this.lastHttpStatus = res.status;
+        this.lastErrorCode = codeStr || `HTTP_${res.status}`;
+        this.lastLatencyMs = Date.now() - started;
+        this.lastError = diag;
         return {
           ok: false,
           modelId: this.id,
           locality: this.locality,
-          latencyMs: Date.now() - started,
+          latencyMs: this.lastLatencyMs,
           error: this.lastError,
         };
       }
 
       const text = typeof payload.text === "string" ? payload.text.trim() : "";
       if (!isOutputSafe(text)) {
+        this.lastOutcome = "error";
+        this.lastHttpStatus = res.status;
+        this.lastErrorCode = "UNSAFE_MODEL_OUTPUT";
+        this.lastLatencyMs = Date.now() - started;
         this.lastError = "Rejected unsafe model output";
         return {
           ok: false,
           modelId: this.id,
           locality: this.locality,
-          latencyMs: Date.now() - started,
+          latencyMs: this.lastLatencyMs,
           error: this.lastError,
         };
       }
 
       this.available = true;
+      this.lastOutcome = "ok";
+      this.lastHttpStatus = res.status;
+      this.lastErrorCode = "";
+      this.lastModelId = String(payload.model || "groq-proxy");
+      this.lastLatencyMs = Date.now() - started;
       this.lastError = "";
       return {
         ok: true,
         text,
-        modelId: String(payload.model || "groq-proxy"),
+        modelId: this.lastModelId,
         locality: this.locality,
-        latencyMs: Date.now() - started,
+        latencyMs: this.lastLatencyMs,
       };
     } catch (error) {
       const cancelled =

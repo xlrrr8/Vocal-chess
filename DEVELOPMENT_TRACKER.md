@@ -310,6 +310,16 @@ packages/ (future extraction)
 - **Honest Unseen-Question Evidence (`tests/v4-unseen-nlu.cjs`):** Both live-review failures + `"Explain that more simply"` pass cleanly offline; 4 brand-new open-ended unseen questions explicitly demonstrated the structural ceiling of rule-based semantic scoring (confirming Groq `openai/gpt-oss-20b` — already active admin-only on Preview — is the right primary model for open-ended prose).
 - **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **20/20 Node suites PASS**, `npm run test:e2e` **9/9 Chromium E2E PASS**, live Preview `/api/health` (`coachConfigured: true`, `adminOnlyAi: true`, `atomicQuotaMode: supabase-rpc`), Production `/api/health` (`publicAiEnabled: false`). Expenditure: **₹0**.
 
+---
+
+### Vocal Chess 4.0 — Authenticated Groq Model Diagnostics, Persisted AI Mode & Unknown-Intent Routing *(Complete — Preview Deployed)*
+- **Root Cause of `"AI coach request failed."` (`HTTP 502 UPSTREAM_ERROR`):** Both `functions/api/coach.ts` and `api/server.cjs` sent `max_tokens: 220` + strict `response_format: { type: "json_object" }` to reasoning model **`openai/gpt-oss-20b`** without `reasoning_effort: "low"`. Per Groq docs, reasoning tokens consume the completion budget before JSON output finishes, producing upstream `HTTP 400 json_validate_failed` (silently masked behind generic `HTTP 502 UPSTREAM_ERROR`).
+- **Backend Proxy Fixes (`functions/api/coach.ts`, `functions/api/_authAndQuota.ts`, `api/server.cjs`):** Configured `reasoning_effort: "low"` + `max_completion_tokens: 768` for reasoning models, added a safe 1-shot retry without `response_format` on `400 json_validate_failed` with JSON-or-plaintext extraction, bumped client timeout to `14 s`, and returned sanitized `{ upstreamStatus, upstreamCode }` diagnostics (zero secrets/prompts leaked).
+- **Persisted Shared AI Mode (`src/platform/preferences/preferencesStore.ts`, `PreferencesContext.tsx`, `useChessAgents.ts`, `AssistantPage.tsx`):** Added `aiMode: "offline" | "hybrid"` persisted in account-scoped preferences across `/game/beginner`, `/game/normal`, `/assistant`, and reloads. Wired `AssistantPage.tsx` with the same toggle, `session?.accessToken`, and live account memory.
+- **Unrecognized Question Routing (`src/agents/chess/hybridIntelligence.ts`, `conversationService.ts`):** Allowed `unknown` / open-ended read-only chess questions through to the authorized model in `hybrid` mode using live verified `chess.js` + `detectAllTactics()` facts (`buildLiveBoardFactsForModel`). `ChessFactVerifier` validates all returned move tokens; moves are **never** executed from model output.
+- **Accurate Diagnostics (`src/agents/core/modelProvider.ts`, `providers.ts`, `LearningPracticePanel.tsx`, `AssistantPage.tsx`):** Added `lastOutcome` (`none` | `ok` | `error`), `lastModelId`, `lastHttpStatus`, `lastErrorCode`, and `lastLatencyMs` so a healthy `/api/health` proxy is never confused with verified model inference.
+- **Verification:** `typecheck` PASS, `vite build` PASS, `npm test` **21/21 Node suites PASS** (including new `tests/v4-hybrid-e2e.cjs` `4/4` and fixed `tests/v3-hybrid-security.cjs`), `npm run test:e2e` **9/9 Chromium E2E PASS**. Live authenticated admin `POST /api/coach` call requires user admin login (not executed without credentials in this session). Expenditure: **₹0**.
+
 
 
 

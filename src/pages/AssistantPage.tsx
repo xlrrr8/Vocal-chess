@@ -3,7 +3,9 @@ import { Chess } from "chess.js";
 import { Link } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import { useAuth } from "../platform/auth/AuthContext";
+import { usePreferences } from "../platform/preferences/PreferencesContext";
 import { ChessConversationService } from "../agents/chess/conversationService";
+import type { ModelProviderStatus } from "../agents/core/modelProvider";
 import { loadLearningProfile } from "../learning/learningProfile";
 import { loadSavedGame } from "../gamePersistence";
 import { loadAccountMemory, summarizeMemoryForAgent } from "../platform/memory/accountMemory";
@@ -25,19 +27,42 @@ const SUGGESTIONS = [
 ];
 
 const AssistantPage: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, session, isAuthenticated } = useAuth();
+  const { prefs, updateAiMode } = usePreferences();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const serviceRef = useRef<ChessConversationService | null>(null);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const userRef = useRef(user);
+  userRef.current = user;
+  const authRef = useRef(isAuthenticated);
+  authRef.current = isAuthenticated;
+
   if (!serviceRef.current) {
-    serviceRef.current = new ChessConversationService(() => null);
+    serviceRef.current = new ChessConversationService(() => null, {
+      getAccessToken: () => (sessionRef.current?.mode === "supabase" ? sessionRef.current.accessToken : undefined),
+      getMemoryFacts: () =>
+        authRef.current ? summarizeMemoryForAgent(loadAccountMemory(userRef.current.id), 3) : [],
+    });
   }
+
+  const [providerStatus, setProviderStatus] = useState<ModelProviderStatus>(() =>
+    serviceRef.current!.getStatus()
+  );
+
+  // Keep shared persisted AI mode synchronized across route navigation & reloads.
+  useEffect(() => {
+    const svc = serviceRef.current!;
+    void svc.setMode(prefs.aiMode).then((status) => setProviderStatus(status));
+  }, [prefs.aiMode]);
+
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
       role: "assistant",
       text: "Hello! Ask naturally in your own words — including compound questions and follow-ups like \"Explain that more simply\" or \"Why?\". Responses are grounded in your active saved game via chess.js and verified tactical scans.",
-      badge: "Rule-based semantic · Verified chess.js facts (no remote LLM)",
+      badge: "Rule-based semantic · Verified chess.js facts",
     },
   ]);
 
@@ -81,23 +106,28 @@ const AssistantPage: React.FC = () => {
         learningProfile: loadLearningProfile(),
       };
       const res = await serviceRef.current!.ask(text, snap, () => snap);
+      setProviderStatus(serviceRef.current!.getStatus());
       const mem = isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 2) : [];
       const memNote = mem.length && /practice|mistake/i.test(text) ? ` (Account memory: ${mem[0]})` : "";
       const methodLabel =
         res.provenance === "model-grounded"
-          ? "Model-grounded (Groq)"
+          ? `Model-grounded (${res.modelId || "Groq"})`
           : res.provenance === "clarification"
           ? "Clarification requested"
           : res.provenance === "rule-based-semantic"
           ? "Rule-based semantic"
           : "Rule-based deterministic";
+      const fallbackTag =
+        prefs.aiMode === "hybrid" && res.provenance !== "model-grounded" && res.fallbackReason
+          ? ` · Fallback: ${res.fallbackReason}`
+          : "";
       setMessages((prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: "assistant",
           text: `${res.text}${memNote}`,
-          badge: `${res.agentId} · ${methodLabel} · Verified facts`,
+          badge: `${res.agentId} · ${methodLabel} · Verified facts${fallbackTag}`,
         },
       ]);
     } finally {
@@ -105,20 +135,42 @@ const AssistantPage: React.FC = () => {
     }
   };
 
+  const statusText =
+    prefs.aiMode === "offline"
+      ? "Offline · Deterministic / Rule-based semantic"
+      : providerStatus.lastOutcome === "ok"
+        ? `Online AI Verified (${providerStatus.lastModelId || "Groq"})`
+        : providerStatus.lastOutcome === "error"
+          ? `Last model call failed — falling back offline (${providerStatus.lastError || "error"})`
+          : providerStatus.available
+            ? "Proxy Healthy · Online AI Ready (not yet called this session)"
+            : providerStatus.lastError || "Online AI unavailable — falling back offline";
+
   return (
     <AppShell
       title="AI Chess Assistant"
-      subtitle="Hybrid-ready chess coaching with compound-question understanding, multi-turn memory, and verified board grounding."
+      subtitle="Shared conversational orchestration with compound-question understanding, multi-turn memory, and verified board grounding."
     >
       <div className="assistant-workspace card pgn-card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-          <span className="analysis-note" style={{ margin: 0 }}>
-            Understanding mode: <strong>Rule-based semantic + verified chess.js facts</strong> (zero paid APIs)
-          </span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.84rem", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={prefs.aiMode === "hybrid"}
+                onChange={(e) => updateAiMode(e.target.checked ? "hybrid" : "offline")}
+              />
+              Optional online AI phrasing (persists across modes &amp; sessions)
+            </label>
+            <span className="analysis-note" role="status" style={{ margin: 0 }}>
+              Status: <strong>{statusText}</strong>
+            </span>
+          </div>
           <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" onClick={clearChat}>
             Clear Memory
           </button>
         </div>
+
         <div className="assistant-suggestions" role="group" aria-label="Suggested prompts">
           {SUGGESTIONS.map((s) => (
             <button key={s} type="button" className="ghost-btn" onClick={() => void ask(s)}>
@@ -146,7 +198,7 @@ const AssistantPage: React.FC = () => {
         >
           <input
             aria-label="Ask the AI chess assistant"
-            placeholder="Ask about openings, tactics, king safety, or practice..."
+            placeholder="Ask about openings, tradeoffs, tactics, or practice..."
             maxLength={240}
             value={input}
             onChange={(e) => setInput(e.target.value)}

@@ -623,27 +623,52 @@ app.post("/api/coach", express.json({ limit: "8kb" }), async (req, res) => {
     coachDayCount++;
 
     try {
-        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        const isReasoningModel = /gpt-oss|o1|o3|r1/i.test(chatModel);
+        const makeBody = (useJsonFormat) => ({
+            model: chatModel,
+            temperature: 0.2,
+            ...(isReasoningModel
+                ? { max_completion_tokens: 768, reasoning_effort: "low" }
+                : { max_tokens: 400 }),
+            ...(useJsonFormat ? { response_format: { type: "json_object" } } : {}),
+            messages: [
+                { role: "system", content: systemPrompt },
+                {
+                    role: "user",
+                    content: JSON.stringify({ userInput, groundedFacts, allowedMoves })
+                }
+            ]
+        });
+
+        let usedJsonFormat = true;
+        let response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
             headers: {
                 Authorization: `Bearer ${apiKey}`,
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                model: chatModel,
-                temperature: 0.2,
-                max_tokens: 220,
-                response_format: { type: "json_object" },
-                messages: [
-                    { role: "system", content: systemPrompt },
-                    {
-                        role: "user",
-                        content: JSON.stringify({ userInput, groundedFacts, allowedMoves })
-                    }
-                ]
-            }),
+            body: JSON.stringify(makeBody(true)),
             signal: AbortSignal.timeout(COACH_TIMEOUT_MS)
         });
+
+        if (response.status === 400) {
+            const errRaw = await response.text();
+            if (/json_validate|json_object|reasoning_effort|max_completion/i.test(errRaw)) {
+                usedJsonFormat = false;
+                response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${apiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(makeBody(false)),
+                    signal: AbortSignal.timeout(COACH_TIMEOUT_MS)
+                });
+            } else {
+                console.error(`[${res.locals.requestId}] Groq coach error status: 400`);
+                return sendError(res, 502, "UPSTREAM_ERROR", "AI coach request rejected by model provider.", { upstreamStatus: 400 });
+            }
+        }
 
         if (response.status === 429) {
             const retryAfter = getRetrySeconds(response.headers.get("retry-after"));
@@ -656,7 +681,7 @@ app.post("/api/coach", express.json({ limit: "8kb" }), async (req, res) => {
 
         if (!response.ok) {
             console.error(`[${res.locals.requestId}] Groq coach error status: ${response.status}`);
-            return sendError(res, 502, "UPSTREAM_ERROR", "AI coach request failed.");
+            return sendError(res, 502, "UPSTREAM_ERROR", "AI coach request failed.", { upstreamStatus: response.status });
         }
 
         const data = await response.json();
@@ -669,10 +694,19 @@ app.post("/api/coach", express.json({ limit: "8kb" }), async (req, res) => {
                 ? data.choices[0].message.content.trim()
                 : "";
 
-        let parsed;
-        try {
-            parsed = JSON.parse(content);
-        } catch {
+        let parsed = null;
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            try {
+                parsed = JSON.parse(jsonMatch[0]);
+            } catch {
+                if (usedJsonFormat) {
+                    return sendError(res, 502, "INVALID_MODEL_OUTPUT", "AI coach returned invalid JSON.");
+                }
+            }
+        } else if (!usedJsonFormat && task === "explain" && content) {
+            parsed = { explanation: content };
+        } else {
             return sendError(res, 502, "INVALID_MODEL_OUTPUT", "AI coach returned invalid JSON.");
         }
 

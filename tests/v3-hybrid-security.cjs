@@ -54,6 +54,7 @@ function compileFn(relPath) {
 
 for (const file of [
   "src/engine/types.ts",
+  "src/engine/tactics.ts",
   "src/agents/core/types.ts",
   "src/agents/core/modelProvider.ts",
   "src/agents/core/promptGuard.ts",

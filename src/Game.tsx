@@ -184,7 +184,7 @@ interface GameProps {
 const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
   const modeConfig = GAME_MODES[mode];
   const { isAuthenticated, user, session, authBackend, syncNotice, syncLearning, syncMemory } = useAuth();
-  const { prefs, effectiveTheme, updateAppearance } = usePreferences();
+  const { prefs, effectiveTheme, updateAiMode, updateAppearance } = usePreferences();
   const [rightTab, setRightTab] = useState<"all" | "moves" | "coach" | "tools">("all");
   const [quickCustomizeOpen, setQuickCustomizeOpen] = useState(false);
   const webglSupport = useMemo(() => detectWebGLSupport(), []);
@@ -349,6 +349,8 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
     askAgent,
     clearAgentMemory,
   } = useChessAgents(getEngine, {
+    initialMode: prefs.aiMode,
+    onModeChange: updateAiMode,
     getAccessToken: () => (session?.mode === "supabase" ? session.accessToken : undefined),
     getMemoryFacts: () => (isAuthenticated ? summarizeMemoryForAgent(loadAccountMemory(user.id), 3) : []),
   });
@@ -735,8 +737,10 @@ const App: React.FC<GameProps> = ({ mode, registerVoiceHandler }) => {
           }
           const tag =
             response.provenance === "model-grounded"
-              ? " [AI-phrased · verified facts]"
-              : "";
+              ? ` [AI-phrased · ${response.modelId || "Groq"} · verified facts]`
+              : intelligenceMode === "hybrid" && response.fallbackReason
+                ? ` [Offline fallback: ${response.fallbackReason}]`
+                : "";
           const answer = `${response.text}${tag}`;
           setCoachMessages((previous) => [...previous.slice(-19), { question: text, answer }]);
           if (voice) sayAssistance(response.spokenText || response.text);

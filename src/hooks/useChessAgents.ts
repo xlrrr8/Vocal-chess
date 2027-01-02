@@ -8,10 +8,13 @@ import type { ChessStateSnapshot } from "../agents/chess/types";
 export interface AgentAskResult extends AgentResponse {
   provenance?: "deterministic" | "model-grounded";
   detailedProvenance?: "rule-based-semantic" | "rule-based-deterministic" | "model-grounded" | "clarification";
+  modelId?: string;
   fallbackReason?: string;
 }
 
 export interface UseChessAgentsOptions {
+  initialMode?: IntelligenceMode;
+  onModeChange?: (mode: IntelligenceMode) => void;
   getAccessToken?: () => string | undefined;
   getMemoryFacts?: () => string[];
 }
@@ -24,7 +27,7 @@ export function useChessAgents(
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const [isBusy, setIsBusy] = useState(false);
-  const [intelligenceMode, setModeState] = useState<IntelligenceMode>("offline");
+  const [intelligenceMode, setModeState] = useState<IntelligenceMode>(options.initialMode ?? "offline");
   const [providerStatus, setProviderStatus] = useState<ModelProviderStatus>(() => ({
     id: "deterministic",
     label: "Deterministic (Offline)",
@@ -33,6 +36,7 @@ export function useChessAgents(
     enabled: true,
     cooldownSeconds: 0,
     remainingToday: Number.POSITIVE_INFINITY,
+    lastOutcome: "none",
   }));
 
   const ensureService = useCallback(() => {
@@ -45,6 +49,16 @@ export function useChessAgents(
     return serviceRef.current;
   }, [getEngine]);
 
+  // Synchronize persisted AI mode across route navigation & reloads.
+  useEffect(() => {
+    const targetMode = options.initialMode ?? "offline";
+    const svc = ensureService();
+    if (svc.getMode() !== targetMode) {
+      setModeState(targetMode);
+      void svc.setMode(targetMode).then((status) => setProviderStatus(status));
+    }
+  }, [options.initialMode, ensureService]);
+
   useEffect(() => {
     return () => {
       serviceRef.current?.cancel();
@@ -54,8 +68,9 @@ export function useChessAgents(
   const setIntelligenceMode = useCallback(
     async (nextMode: IntelligenceMode) => {
       const svc = ensureService();
-      const status = await svc.setMode(nextMode);
+      optionsRef.current.onModeChange?.(nextMode);
       setModeState(nextMode);
+      const status = await svc.setMode(nextMode);
       setProviderStatus(status);
     },
     [ensureService]
@@ -88,6 +103,7 @@ export function useChessAgents(
           ...reply,
           provenance: reply.legacyProvenance,
           detailedProvenance: reply.provenance,
+          modelId: reply.modelId,
           fallbackReason: reply.fallbackReason,
         };
       } finally {

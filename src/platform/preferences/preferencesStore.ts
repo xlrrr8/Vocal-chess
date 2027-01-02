@@ -64,8 +64,11 @@ export interface AppearancePrefs {
   graphicsQuality: GraphicsQualityPref;
 }
 
+export type AiModePref = "offline" | "hybrid";
+
 export interface UserPreferences {
   version: 1;
+  aiMode: AiModePref;
   appearance: AppearancePrefs;
   narration: VoiceNarrationPrefs;
   updatedAt: string;
@@ -90,6 +93,7 @@ const VALID_VERBOSITY = new Set<NarrationVerbosity>(["brief", "conversational", 
 export function createDefaultPreferences(): UserPreferences {
   return {
     version: 1,
+    aiMode: "offline",
     appearance: {
       uiTheme: "dark",
       boardTheme: "royal-wood",
@@ -140,6 +144,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
 
   return {
     version: 1,
+    aiMode: obj.aiMode === "hybrid" ? "hybrid" : "offline",
     appearance: {
       uiTheme: VALID_UI_THEMES.has(a.uiTheme as UiTheme) ? (a.uiTheme as UiTheme) : base.appearance.uiTheme,
       boardTheme: VALID_BOARD_THEMES.has(a.boardTheme as BoardThemeId) ? (a.boardTheme as BoardThemeId) : base.appearance.boardTheme,

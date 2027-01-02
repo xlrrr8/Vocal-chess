@@ -28,6 +28,11 @@ export interface ModelProviderStatus {
   cooldownSeconds: number;
   remainingToday: number;
   lastError?: string;
+  lastOutcome?: "none" | "ok" | "error";
+  lastModelId?: string;
+  lastHttpStatus?: number;
+  lastErrorCode?: string;
+  lastLatencyMs?: number;
 }
 
 export interface ModelGenerationRequest {

@@ -110,7 +110,22 @@ const LearningPracticePanel: React.FC<LearningPracticePanelProps> = ({
       </p>
       {providerStatus && (
         <p className="analysis-note" role="status">
-          AI Coach: <strong>{intelligenceMode === "offline" ? "Offline · Deterministic" : providerStatus.available ? `Hybrid · ${providerStatus.label}` : /kill switch|disabled/i.test(providerStatus.lastError || "") ? "Online AI Disabled (Safe)" : /sign in/i.test(providerStatus.lastError || "") ? "Sign in for Online AI" : "Offline Fallback"}</strong>
+          AI Coach:{" "}
+          <strong>
+            {intelligenceMode === "offline"
+              ? "Offline · Deterministic"
+              : providerStatus.lastOutcome === "ok"
+                ? `Online AI Verified · ${providerStatus.lastModelId || "Groq"}`
+                : providerStatus.lastOutcome === "error"
+                  ? "Fallback (last model call failed)"
+                  : providerStatus.available
+                    ? `Proxy Healthy · Ready (${providerStatus.label})`
+                    : /kill switch|disabled/i.test(providerStatus.lastError || "")
+                      ? "Online AI Disabled (Safe)"
+                      : /sign in/i.test(providerStatus.lastError || "")
+                        ? "Sign in for Online AI"
+                        : "Offline Fallback"}
+          </strong>
           {providerStatus.lastError && intelligenceMode === "hybrid" ? ` (${providerStatus.lastError})` : ""}
         </p>
       )}

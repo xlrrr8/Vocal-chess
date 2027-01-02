@@ -60,6 +60,7 @@ export const READ_ONLY_QUERY_INTENTS = new Set<ChessIntent["kind"]>([
   "position_summary",
   "greeting",
   "off_topic",
+  "unknown",
 ]);
 
 /**
@@ -151,14 +152,16 @@ export class ChessConversationService {
       ? "rule-based-semantic"
       : "rule-based-deterministic";
 
-    if (
+    const canUseAuthorizedModel =
       this.modelService.getMode() === "hybrid" &&
-      base.ok &&
       !base.mutatesState &&
       !base.stale &&
       !base.cancelled &&
-      !needsClarification
-    ) {
+      base.intentKind !== "greeting" &&
+      base.intentKind !== "off_topic" &&
+      (base.ok || base.intentKind === "unknown" || needsClarification);
+
+    if (canUseAuthorizedModel) {
       const enhanced = await enhanceWithOptionalModel({
         service: this.modelService,
         baseResponse: base,

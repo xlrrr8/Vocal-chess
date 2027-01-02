@@ -6,6 +6,7 @@ import {
   savePreferences,
 } from "./preferencesStore";
 import type {
+  AiModePref,
   AppearancePrefs,
   UserPreferences,
   VoiceNarrationPrefs,
@@ -16,6 +17,7 @@ import { getBoardTheme } from "../../chess/boardThemes";
 interface PreferencesContextValue {
   prefs: UserPreferences;
   effectiveTheme: "dark" | "light";
+  updateAiMode: (mode: AiModePref) => void;
   updateAppearance: (patch: Partial<AppearancePrefs>) => void;
   updateNarration: (patch: Partial<VoiceNarrationPrefs>) => void;
   resetPreferences: () => void;
@@ -72,6 +74,13 @@ export const PreferencesProvider: React.FC<{ userId?: string; children: React.Re
     updateNarrationPreferences(prefs.narration);
   }, [effectiveTheme, prefs]);
 
+  const updateAiMode = useCallback(
+    (aiMode: AiModePref) => {
+      setPrefs((prev) => savePreferences({ ...prev, aiMode }, userId));
+    },
+    [userId]
+  );
+
   const updateAppearance = useCallback(
     (patch: Partial<AppearancePrefs>) => {
       setPrefs((prev) =>
@@ -108,8 +117,8 @@ export const PreferencesProvider: React.FC<{ userId?: string; children: React.Re
   }, [userId]);
 
   const value = useMemo(
-    () => ({ prefs, effectiveTheme, updateAppearance, updateNarration, resetPreferences }),
-    [prefs, effectiveTheme, updateAppearance, updateNarration, resetPreferences]
+    () => ({ prefs, effectiveTheme, updateAiMode, updateAppearance, updateNarration, resetPreferences }),
+    [prefs, effectiveTheme, updateAiMode, updateAppearance, updateNarration, resetPreferences]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
