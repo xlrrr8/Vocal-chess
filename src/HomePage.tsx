@@ -13,14 +13,13 @@ const HomePage: React.FC = () => {
     <AppShell title="Vocal Chess" hideHeader>
       <section className="v4-home-hero" aria-labelledby="v4-hero-title">
         <div>
-          <span className="v4-hero-eyebrow">Vocal Chess 4.0 · ₹0 Open Stack</span>
+          <span className="v4-hero-eyebrow">Vocal Chess 4.0</span>
           <h1 id="v4-hero-title" className="v4-hero-heading">
             Crafted 3D chess, built for your voice.
           </h1>
           <p className="v4-hero-copy">
-            Play on a sculpted procedural 3D board — or switch instantly to high-contrast 2D.
-            Powered by Stockfish 19.0.2 WASM, natural spoken narration, hands-free voice control,
-            and tool-grounded AI coaching.
+            Play by voice, mouse or keyboard, on a crafted 3D board or in accessible 2D.
+            Learn at your own pace with spoken narration, live Stockfish analysis and board-aware AI coaching.
           </p>
           <div className="v4-hero-ctas">
             <Link to="/modes" className="ds-btn ds-btn-primary">
@@ -93,3 +92,4 @@ const HomePage: React.FC = () => {
 };
 
 export default HomePage;
+

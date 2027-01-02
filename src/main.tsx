@@ -8,6 +8,7 @@ import "./design-system/v32-workspace.css";
 import "./design-system/v4-3d.css";
 import "./design-system/v4-app.css";
 import "./design-system/v4-fullscreen.css";
+import "./design-system/v4-atelier.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
@@ -22,3 +23,4 @@ if (import.meta.env.PROD && typeof window !== "undefined" && "serviceWorker" in 
     });
   });
 }
+

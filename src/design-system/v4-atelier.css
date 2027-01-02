@@ -1,0 +1,234 @@
+/* Grandmaster Atelier / Ivory & Onyx — a single visual identity for V4.
+ * The artwork is decorative, local, and never layered over an interactive surface.
+ * Gameplay geometry, focus order, navigation, and engine/voice logic are untouched.
+ */
+:root,
+[data-theme="dark"] {
+  --ds-bg: #1b1b17;
+  --ds-bg-subtle: #171913;
+  --ds-surface: #252521;
+  --ds-surface-elevated: #2d2e28;
+  --ds-surface-hover: #35362f;
+  --ds-surface-active: #403e35;
+  --ds-border: #49453a;
+  --ds-border-strong: #655b47;
+  --ds-border-focus: #e1c78d;
+  --ds-text: #f5eee3;
+  --ds-text-secondary: #ded2c2;
+  --ds-text-muted: #bdb1a0;
+  --ds-text-inverse: #1e1b14;
+  --ds-accent: #c6a66b;
+  --ds-accent-hover: #ddbf83;
+  --ds-accent-soft: rgba(198, 166, 107, .15);
+  --ds-accent-text: #e8c990;
+  --atelier-accent-ink: #231b10;
+  --atelier-panel: rgba(37, 37, 33, .95);
+  --atelier-hero-panel: rgba(37, 37, 33, .84);
+  --atelier-frame: rgba(25, 26, 21, .97);
+  --atelier-scrim: linear-gradient(105deg, rgba(23, 25, 20, .94) 5%, rgba(27, 28, 23, .86) 50%, rgba(27, 28, 23, .70) 100%);
+  --atelier-shadow: 0 12px 38px rgba(10, 9, 6, .20);
+  --vc-frame: #57432d;
+  --ds-radius-md: 7px;
+  --ds-radius-lg: 10px;
+  --ds-radius-xl: 12px;
+}
+
+[data-theme="light"] {
+  --ds-bg: #f1ece3;
+  --ds-bg-subtle: #e9e2d7;
+  --ds-surface: #fdfaf4;
+  --ds-surface-elevated: #ffffff;
+  --ds-surface-hover: #eee7db;
+  --ds-surface-active: #e3d8c6;
+  --ds-border: #c9bda9;
+  --ds-border-strong: #ad9c83;
+  --ds-border-focus: #74502c;
+  --ds-text: #29251e;
+  --ds-text-secondary: #493f32;
+  --ds-text-muted: #655648;
+  --ds-text-inverse: #fdfaf4;
+  --ds-accent: #79532e;
+  --ds-accent-hover: #634223;
+  --ds-accent-soft: rgba(121, 83, 46, .10);
+  --ds-accent-text: #684322;
+  --atelier-accent-ink: #fffdf9;
+  --atelier-panel: rgba(253, 250, 244, .95);
+  --atelier-hero-panel: rgba(253, 250, 244, .84);
+  --atelier-frame: rgba(241, 236, 227, .97);
+  --atelier-scrim: linear-gradient(105deg, rgba(247, 242, 233, .97) 5%, rgba(247, 242, 233, .91) 50%, rgba(247, 242, 233, .82) 100%);
+  --atelier-shadow: 0 12px 38px rgba(55, 40, 20, .09);
+  --vc-frame: #725239;
+}
+
+/* A fixed, inert background with local WebP art and one small mobile variant.
+ * Isolation keeps the negative layer behind content but above the body's base color.
+ */
+body {
+  isolation: isolate;
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  letter-spacing: 0;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -6px;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--atelier-scrim), url("../assets/atelier-ambient.webp");
+  background-size: cover;
+  background-position: center, 75% center;
+  background-repeat: no-repeat;
+  filter: blur(3px);
+}
+
+/* The shell is shared by all main routes; Auth and Game have separate root wrappers. */
+.voice-session-shell,
+.vc-layout,
+.home-page,
+.mode-page,
+.auth-page,
+.app-root:not([data-fullscreen-mode="true"]) {
+  background: transparent !important;
+}
+.vc-sidebar,
+.v32-icon-rail,
+.voice-session-bar,
+.vc-game-header.v32-ribbon {
+  background: var(--atelier-frame);
+}
+.vc-content { animation: none; }
+.vc-brand-mark,
+.v32-monogram {
+  background: var(--ds-accent);
+  color: var(--atelier-accent-ink);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.vc-version-pill {
+  background: none;
+  border: none;
+  color: var(--ds-text-muted);
+  padding: 0;
+  font-weight: 500;
+}
+.vc-nav-item { border-radius: 5px; }
+.vc-nav-active {
+  border-color: transparent !important;
+  border-left-color: var(--ds-accent) !important;
+}
+.vc-nav-item:hover { transform: none; }
+.vc-nav-item:focus-visible,
+.v32-rail-link:focus-visible {
+  outline: 2px solid var(--ds-border-focus);
+  outline-offset: 2px;
+}
+.vc-page-header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ds-border);
+}
+.vc-page-header h1,
+.v4-section-title,
+.v4-mode-card h2,
+.auth-card h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -.025em;
+}
+.vc-page-header p { line-height: 1.5; }
+.v4-home-hero {
+  background: var(--atelier-hero-panel);
+  border-radius: 10px;
+  box-shadow: var(--atelier-shadow);
+}
+.v4-hero-eyebrow {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  color: var(--ds-accent-text);
+  font-size: .76rem;
+  font-weight: 600;
+  letter-spacing: .11em;
+}
+.v4-bento-card,
+.v4-mode-card,
+.ds-card,
+.card,
+.auth-card {
+  background: var(--atelier-panel);
+  border-radius: 9px;
+  box-shadow: var(--atelier-shadow);
+}
+.auth-card { background: var(--atelier-panel) !important; }
+.v4-bento-card,
+.v4-mode-card {
+  box-shadow: none;
+  border-color: var(--ds-border);
+}
+.v4-bento-card:hover,
+.v4-mode-card:hover { transform: none; border-color: var(--ds-border-strong); }
+.v4-bento-icon { background: transparent; border: 1px solid var(--ds-border); border-radius: 5px; }
+
+/* Keep controls and meaningful status colors legible in both themes. */
+.ds-btn-primary,
+.primary-btn,
+.auth-tab.active,
+.auth-tabs .active-toggle,
+.auth-tabs button[aria-selected="true"],
+.v4-chip-active,
+.assistant-user,
+.voice-session-bar .mic-button:not(.mic-button-active) {
+  color: var(--atelier-accent-ink) !important;
+}
+.assistant-chat-log { background: var(--atelier-panel); border-radius: 9px; }
+.assistant-bubble { border-radius: 8px; }
+.v4-gallery-card { border-radius: 7px; }
+.atelier-background-toggle { margin-top: 10px; align-items: center; }
+.atelier-background-toggle strong,
+.atelier-background-toggle small { display: block; }
+.atelier-background-toggle small {
+  margin-top: 4px;
+  font-size: .78rem;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--ds-text-muted);
+}
+.atelier-background-toggle input { flex: 0 0 18px; }
+
+/* Leave fullscreen and accessibility-focused gameplay distraction-free.
+ * Avoid using a global opacity/filter on any interactive content or board.
+ */
+.app-root[data-fullscreen-mode="true"],
+.app-root[data-game-mode="visually-impaired"] {
+  background: var(--ds-bg) !important;
+}
+html[data-ambient-background="off"] body::before,
+html[data-board-theme="high-contrast"] body::before {
+  display: none;
+}
+html[data-ambient-background="off"],
+html[data-board-theme="high-contrast"] {
+  --atelier-panel: var(--ds-surface);
+  --atelier-hero-panel: var(--ds-surface);
+  --atelier-frame: var(--ds-bg-subtle);
+}
+@media (max-width: 720px) {
+  body::before {
+    background-image: var(--atelier-scrim), url("../assets/atelier-ambient-mobile.webp");
+    background-position: center, 78% center;
+    filter: none;
+  }
+  .vc-page-header { padding-bottom: 12px; }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --atelier-panel: var(--ds-surface);
+    --atelier-hero-panel: var(--ds-surface);
+    --atelier-frame: var(--ds-bg-subtle);
+  }
+  body::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vc-content, .vc-nav-item, .v4-bento-card, .v4-mode-card { animation: none; transition: none; }
+}

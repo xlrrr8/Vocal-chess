@@ -55,6 +55,7 @@ export const PreferencesProvider: React.FC<{ userId?: string; children: React.Re
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-theme", effectiveTheme);
+    root.setAttribute("data-ambient-background", prefs.appearance.ambientBackground !== false ? "on" : "off");
     root.setAttribute("data-board-theme", prefs.appearance.boardTheme);
     root.setAttribute("data-piece-style", prefs.appearance.pieceStyle);
     root.setAttribute("data-board-size", prefs.appearance.boardSize);
@@ -129,3 +130,4 @@ export function usePreferences(): PreferencesContextValue {
   if (!ctx) throw new Error("usePreferences must be used inside <PreferencesProvider>");
   return ctx;
 }
+

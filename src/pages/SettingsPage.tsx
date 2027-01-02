@@ -74,7 +74,7 @@ const SettingsPage: React.FC = () => {
           <section className="ds-card">
             <h3 className="ds-card-title">Interface Theme</h3>
             <p className="ds-card-subtitle">
-              Active theme: <strong>{effectiveTheme === "light" ? "Light" : "Dark"}</strong>. Applies instantly across every page.
+              Active theme: <strong>{effectiveTheme === "light" ? "Ivory & Onyx" : "Grandmaster Atelier"}</strong>. Applies instantly across every page.
             </p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Interface theme">
               {([
@@ -94,6 +94,17 @@ const SettingsPage: React.FC = () => {
                 </button>
               ))}
             </div>
+            <label className="ds-toggle-row atelier-background-toggle">
+              <span>
+                <strong>Chess studio background</strong>
+                <small>Soft-focus artwork throughout the app. Hidden in fullscreen, high-contrast and visually impaired gameplay.</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={prefs.appearance.ambientBackground !== false}
+                onChange={(event) => updateAppearance({ ambientBackground: event.target.checked })}
+              />
+            </label>
           </section>
 
           <BoardCustomizer />
@@ -139,3 +150,4 @@ const SettingsPage: React.FC = () => {
 };
 
 export default SettingsPage;
+

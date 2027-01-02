@@ -51,6 +51,7 @@ export interface VoiceNarrationPrefs {
 
 export interface AppearancePrefs {
   uiTheme: UiTheme;
+  ambientBackground?: boolean; // Absent in older saved preferences; defaults to on.
   boardTheme: BoardThemeId;
   pieceStyle: PieceStyleId;
   boardSize: BoardSize;
@@ -96,6 +97,7 @@ export function createDefaultPreferences(): UserPreferences {
     aiMode: "offline",
     appearance: {
       uiTheme: "dark",
+      ambientBackground: true,
       boardTheme: "royal-wood",
       pieceStyle: "classic-staunton",
       boardSize: "standard",
@@ -147,6 +149,7 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
     aiMode: obj.aiMode === "hybrid" ? "hybrid" : "offline",
     appearance: {
       uiTheme: VALID_UI_THEMES.has(a.uiTheme as UiTheme) ? (a.uiTheme as UiTheme) : base.appearance.uiTheme,
+      ambientBackground: a.ambientBackground !== false,
       boardTheme: VALID_BOARD_THEMES.has(a.boardTheme as BoardThemeId) ? (a.boardTheme as BoardThemeId) : base.appearance.boardTheme,
       pieceStyle: VALID_PIECE_STYLES.has(a.pieceStyle as PieceStyleId) ? (a.pieceStyle as PieceStyleId) : base.appearance.pieceStyle,
       boardSize: VALID_BOARD_SIZES.has(a.boardSize as BoardSize) ? (a.boardSize as BoardSize) : base.appearance.boardSize,
@@ -226,3 +229,4 @@ export function resolveEffectiveUiTheme(uiTheme: UiTheme): "dark" | "light" {
   }
   return "dark";
 }
+
