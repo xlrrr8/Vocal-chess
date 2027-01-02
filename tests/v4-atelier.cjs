@@ -40,7 +40,7 @@ test("theme is loaded globally, with local optimized assets and no remote URL", 
   assert.match(read("src/main.tsx"), /v4-atelier\.css/);
   assert.match(css, /\[data-theme="light"\]/);
   assert.match(css, /\[data-theme="dark"\]/);
-  for (const name of ["atelier-ambient.webp", "atelier-ambient-mobile.webp"]) {
+  for (const name of ["atelier-ambient.webp", "atelier-ambient-mobile.webp", "atelier-ivory.webp", "atelier-ivory-mobile.webp"]) {
     const image = fs.readFileSync(path.join(root, "src/assets", name));
     assert.equal(image.toString("ascii", 8, 12), "WEBP");
     assert.ok(image.length < 100_000, name + " exceeds the wallpaper size budget");
@@ -61,4 +61,13 @@ test("the backdrop is suppressed for fullscreen and accessibility preferences", 
   assert.match(css, /html\[data-board-theme="high-contrast"\] body::before/);
   assert.match(css, /\(forced-colors: active\)/);
   assert.match(css, /\(prefers-reduced-motion: reduce\)/);
+});
+
+test("both left navigation variants share theme-specific art and honor the same opt-out", () => {
+  const css = read("src/design-system/v4-atelier.css");
+  assert.match(css, /\.vc-sidebar\s*\{\s*background-image: var\(--atelier-sidebar-scrim\), var\(--atelier-image-mobile\)/);
+  assert.match(css, /\.v32-icon-rail\s*\{\s*background-image: var\(--atelier-rail-scrim\), var\(--atelier-image-mobile\)/);
+  assert.match(css, /html\[data-ambient-background="off"\] :is\(\.vc-sidebar, \.v32-icon-rail\)/);
+  assert.match(css, /html\[data-board-theme="high-contrast"\] :is\(\.vc-sidebar, \.v32-icon-rail\)/);
+  assert.match(css, /body:has\(\.app-root\[data-game-mode="visually-impaired"\]\) \.v32-icon-rail/);
 });
